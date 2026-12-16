@@ -1,0 +1,104 @@
+'use strict';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+// 兼容改版前分享的首页链接。新导航直接链接到独立的 HTML 文件。
+if (document.body.classList.contains('home-page')) {
+  const oldLinks = new Map([
+    ['#works', 'photos.html'], ['#designs', 'designs.html'],
+    ['#artist', 'artist.html'], ['#qa', 'faq.html'], ['#booking', 'faq.html']
+  ]);
+  const target = oldLinks.get(location.hash);
+  if (target) location.replace('./' + target);
+}
+
+const header = $('.masthead');
+const menu = $('.menu-button');
+const compactNav = window.matchMedia('(max-width: 900px)');
+
+function setMenu(open) {
+  header.classList.toggle('expanded', open);
+  menu.setAttribute('aria-expanded', String(open));
+  menu.setAttribute('aria-label', open ? '关闭菜单' : '打开菜单');
+}
+menu.addEventListener('click', () => setMenu(menu.getAttribute('aria-expanded') !== 'true'));
+document.addEventListener('click', event => {
+  if (!menu.contains(event.target) && header.classList.contains('expanded')) setMenu(false);
+});
+header.addEventListener('focusout', event => {
+  if (event.relatedTarget && !header.contains(event.relatedTarget)) setMenu(false);
+});
+compactNav.addEventListener('change', () => setMenu(false));
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && header.classList.contains('expanded')) {
+    setMenu(false);
+    menu.focus();
+  }
+});
+function updateHeader() {
+  header.classList.toggle('scrolled', window.scrollY > 26);
+}
+window.addEventListener('scroll', updateHeader, { passive: true });
+window.addEventListener('pageshow', () => {
+  setMenu(false);
+  updateHeader();
+});
+updateHeader();
+
+const viewer = $('#viewer');
+if (viewer && typeof viewer.showModal === 'function') setupGallery(viewer);
+
+// 普通链接在禁用 JavaScript 时仍可打开原图。
+function setupGallery(viewer) {
+  const large = $('#photo-large');
+  const works = $$('.piece');
+  let workIndex = 0;
+
+  function showWork(index) {
+    workIndex = (index + works.length) % works.length;
+    const piece = works[workIndex];
+    const title = $('strong', piece).textContent;
+    const category = $('h1, h2', piece.closest('section')).textContent;
+    const note = $('img', piece).alt;
+    large.src = piece.href;
+    large.alt = title + '，' + note;
+    $('.work-index').textContent = category + '　' + (workIndex + 1) + ' / ' + works.length;
+    $('#photo-title').textContent = title;
+    $('.work-note').textContent = note;
+  }
+  works.forEach((piece, index) => {
+    piece.addEventListener('click', event => {
+      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+      event.preventDefault();
+      showWork(index);
+      viewer.showModal();
+    });
+  });
+  $$('[data-work]').forEach(button => button.addEventListener('click', () => showWork(workIndex + Number(button.dataset.work))));
+  swipe($('.viewer-stage'), step => showWork(workIndex + step));
+  $('.close', viewer).addEventListener('click', () => viewer.close());
+  viewer.addEventListener('click', event => {
+    if (event.target === viewer || event.target.classList.contains('viewer-inner')) viewer.close();
+  });
+  viewer.addEventListener('keydown', event => {
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.key === 'ArrowLeft') showWork(workIndex - 1);
+    if (event.key === 'ArrowRight') showWork(workIndex + 1);
+  });
+}
+
+function swipe(element, step) {
+  let start;
+  element.addEventListener('touchstart', event => {
+    start = event.touches.length === 1 ? event.touches[0] : null;
+  }, {passive: true});
+  element.addEventListener('touchend', event => {
+    if (!start) return;
+    const dx = event.changedTouches[0].clientX - start.clientX;
+    const dy = event.changedTouches[0].clientY - start.clientY;
+    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.7) step(dx < 0 ? 1 : -1);
+    start = null;
+  }, {passive: true});
+  element.addEventListener('touchcancel', () => {start = null;});
+}

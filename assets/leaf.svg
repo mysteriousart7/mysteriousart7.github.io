@@ -1,0 +1,8 @@
+<svg viewBox="0 0 80 75" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>银杏</title>
+  <path d="M40 53C34 36 15 37 3 29L6 22 9 21 11 16 15 16 17 11 23 10 25 6 32 7 35 4 39 5 41 23 44 5 49 4 54 7 59 7 61 11 67 12 68 16 72 18 73 22 77 25C66 33 49 34 40 53Z" fill="#d2af71" fill-opacity=".12" stroke="#d2af71" stroke-width="1.7" stroke-linejoin="round"/>
+  <g stroke="#d2af71" stroke-width="1.6" stroke-linecap="round">
+    <path d="M40 53Q33 34 7 24m33 29Q30 29 13 17m27 36Q30 24 20 12m20 41Q35 24 26 9m14 44Q36 13 33 8m7 45Q48 31 72 23M40 53Q49 27 66 15M40 53Q48 25 59 10M40 53Q46 20 52 7M40 53Q44 13 47 7M40 53l1-30"/>
+    <path d="M40 51q1 14 9 19" stroke-width="2.5"/>
+  </g>
+</svg>

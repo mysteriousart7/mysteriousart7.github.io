@@ -1,0 +1,17 @@
+<svg viewBox="0 0 52 96" xmlns="http://www.w3.org/2000/svg">
+  <title>之墨印</title>
+  <defs>
+    <filter id="ink" x="-20%" y="-15%" width="140%" height="130%">
+      <feTurbulence type="fractalNoise" baseFrequency=".24 .16" numOctaves="3" seed="91" result="paper"/>
+      <feDisplacementMap in="SourceGraphic" in2="paper" scale="4" xChannelSelector="R" yChannelSelector="G"/>
+    </filter>
+  </defs>
+  <g filter="url(#ink)">
+    <path fill="#ad3022" d="M4 3 49 2l1 90-46 2Z"/>
+    <g stroke="#efcc9a" stroke-linejoin="round" stroke-linecap="round" fill="none">
+      <path stroke-width="1.7" d="M6.5 6 46 5l.5 84-39 1Z"/>
+      <path d="M24 10q5 2 4 6M13 20l26-1c-4 6-14 11-24 14m-3 6 6-6q6 7 23 5" stroke-width="3.5"/>
+      <path stroke-width="2.8" d="M14 46h24v13H14zM26 46v22m-7-18 2 5m12-5-2 5m-17 9h24m-26 5h28m-25 3-2 3m9-3-1 2m9-2 1 2m6-2 3 3m-24 4h20m-10-3v9m-14 0h28"/>
+    </g>
+  </g>
+</svg>
