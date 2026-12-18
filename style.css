@@ -160,6 +160,8 @@ dialog[open] { animation: rise .24s ease-out }
 .viewer-stage .ring:last-child { right: 0 }
 .viewer-caption { width: min(100%,760px); margin: 22px auto 0; text-align: center; padding-bottom: 12px }
 .work-index { color: var(--gold); font-size: .9rem; letter-spacing: .12em }
+.open-original { display: inline-block; margin-left: 1.1em; color: var(--muted); font-size: .85rem; letter-spacing: .06em }
+.open-original:hover, .open-original:focus-visible { color: var(--gold); text-decoration: underline; text-underline-offset: .25em }
 .viewer-caption h2 { font-size: 1.65rem; letter-spacing: .1em; margin: 4px 0 7px }
 .work-note { font-size: .94rem; line-height: 1.65 }
 

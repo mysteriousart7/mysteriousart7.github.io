@@ -1,0 +1,10 @@
+{
+  "name": "ma-tattoo-site",
+  "private": true,
+  "scripts": {
+    "thumbnails": "node scripts/thumbnails.cjs"
+  },
+  "devDependencies": {
+    "sharp": "0.35.6"
+  }
+}

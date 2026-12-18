@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+if ! git diff --cached --quiet -- images/ photos.html designs.html portfolio.html scripts/thumbnails.cjs; then
+  node scripts/thumbnails.cjs --staged
+fi
