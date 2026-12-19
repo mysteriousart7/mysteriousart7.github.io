@@ -1,2 +1,7 @@
 .DS_Store
 node_modules/
+.studio-data/
+.env
+.env.*
+!.env.example
+*.log

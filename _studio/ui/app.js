@@ -1,0 +1,261 @@
+import { $, app, panel, escape as esc, brand, preview, icon, avatar, field, secret, feedback,
+  closeButton, types, states, options, api, showPanel, formAction, notify, accepted, validateFile } from './common.js';
+import { editWork } from './editor.js';
+
+let studio, profileId, view, filters = {};
+const links = {home:'工作台', works:'我的作品', profile:'个人资料', people:'纹身师管理', settings:'账号设置'};
+const isAdmin = () => studio.user.role === 'admin';
+const person = id => studio.artists.find(a => a.id === id);
+const authorList = () => Object.fromEntries(studio.artists.map(a=>[a.id,a.name]));
+const heading = (title,action = '') => `<div class="page-head"><h1>${esc(title)}</h1>${action}</div>`;
+const uploadButton = `<button type="button" class="primary" data-upload>${icon('plus')}上传作品</button>`;
+
+function access({needsSetup, covers = []}) {
+  const title = needsSetup ? '创建管理员账号' : '登录工作台';
+  document.title = title + ' · 玄古道印';
+  app.innerHTML = `<main class="access">
+    <section class="art" aria-label="作品选览">
+      <div class="art-image"></div>${brand}
+      <div class="art-foot" ${covers.length ? '' : 'hidden'}>
+        <div class="art-title" aria-live="polite"></div>
+        <div class="switch" ${covers.length > 1 ? '' : 'hidden'}>
+          <span lang="en" class="counter"></span>
+          <button type="button" class="round" data-step="-1" aria-label="上一张作品">${icon('prev')}</button>
+          <button type="button" class="round" data-step="1" aria-label="下一张作品">${icon('next')}</button>
+        </div>
+      </div>
+    </section>
+    <div class="access-form">
+      <header>${preview}</header>
+      <form class="credentials">
+        <p class="eyebrow" lang="en">Artist Studio</p>
+        <h1>${title}</h1>
+        <p class="lead">${needsSetup ? '首次使用，为纹身师之墨设置登录信息。' : '使用工作室分配的邮箱和密码登录。'}</p>
+        ${field('邮箱地址', 'email', '', 'type="email" placeholder="请输入邮箱地址" autocomplete="username" maxlength="254" required')}
+        ${secret(needsSetup ? '设置密码' : '密码','password',needsSetup)}
+        ${needsSetup ? secret('确认密码','confirm',true) : ''}
+        ${feedback}
+        <button type="submit" class="primary full">${needsSetup ? '创建并进入工作台' : '登录工作台'}${icon('arrow')}</button>
+        <p class="private">${icon('lock')}${needsSetup ? '仅在本机创建，账号和作品不会同步到线上' : '仅限工作室成员使用 · 本地版'}</p>
+      </form>
+    </div>
+  </main>`;
+  let index = 0;
+  function showCover(step) {
+    if (!covers.length) {
+      $('.art-image').innerHTML = '<img class="wordmark" src="/assets/wordmark.png" alt="">';
+      return;
+    }
+    index = (index + step + covers.length) % covers.length;
+    const c = covers[index];
+    $('.art-image').innerHTML = `<img src="${esc(c.image)}" alt="${esc(c.title)}" fetchpriority="high">`;
+    $('.art-title').innerHTML = `<strong>${esc(c.title)}</strong><small>${esc(c.author)} &nbsp; / &nbsp; 纹身实拍</small>`;
+    $('.counter').innerHTML = `<b>${String(index+1).padStart(2,'0')}</b> / ${String(covers.length).padStart(2,'0')}`;
+  }
+  showCover(0);
+  $('.switch').onclick = e => {
+    const button = e.target.closest('[data-step]');
+    if (button) showCover(Number(button.dataset.step));
+  };
+  formAction($('.credentials'),async data=>{
+    const password = data.get('password');
+    if (needsSetup && password !== data.get('confirm')) throw Error('两次输入的密码不一致。');
+    await api(needsSetup ? 'setup' : 'login','POST',{email:data.get('email').trim(),password});
+    await refresh('home');
+  });
+}
+
+function cards(items) {
+  if (!items.length) return `<div class="empty">${icon('works')}<p>这里还没有作品</p></div>`;
+  return `<div class="cards">${items.map(work => `<button class="card" data-work="${esc(work.id)}" aria-label="编辑作品 ${esc(work.title || '未命名作品')}">
+    <span class="picture">
+      <img src="${esc(work.thumb)}" srcset="${esc(work.srcset)}" sizes="(max-width:680px) 44vw, (max-width:1080px) 29vw, 21vw" alt="" loading="lazy">
+      ${work.status !== 'published' ? `<small class="badge">${states[work.status]}</small>` : ''}
+      ${work.featured? `<span class="featured" title="精选">${icon('star')}</span>`:''}
+    </span>
+    <span class="card-line"><strong>${esc(work.title || '未命名作品')}</strong>${icon('design')}</span>
+    <span class="meta">${esc([work.placement,work.theme,isAdmin() && studio.artists.length>1 && person(work.artistId)?.name].filter(Boolean).join(' · ') || types[work.kind])}</span>
+  </button>`).join('')}</div>`;
+}
+
+function home() {
+  const {works,user} = studio;
+  const stats = [['photo',types.photo],['design',types.design],['draft','草稿']];
+  return `${heading('你好，' + user.name,uploadButton)}
+    <div class="numbers">${stats.map(([type,name])=>{
+      const count = works.filter(w=>type === 'draft' ? w.status === 'draft' : w.kind === type && w.status === 'published').length;
+      return `<button data-stat="${type}"><span>${icon(type)}${name}</span><b>${count}</b>${icon('next')}</button>`;
+    }).join('')}</div>
+    <div class="subhead"><h2>最近发布</h2><button class="subtle" data-view="works">全部作品 ${icon('arrow')}</button></div>
+    ${cards(works.filter(w=>w.status === 'published').slice(0,8))}`;
+}
+function worksPage() {
+  return `${heading(isAdmin() ? '作品管理' : '我的作品',uploadButton)}
+    <div class="filter-bar">
+      <label class="search">${icon('search')}<input type="search" name="q" placeholder="搜索作品名、部位或题材" aria-label="搜索作品" value="${esc(filters.q)}"></label>
+      <select aria-label="类型" name="kind">${options(types,filters.kind,'全部类型')}</select>
+      <select aria-label="状态" name="status">${options(states,filters.status,'全部状态')}</select>
+      ${isAdmin() && studio.artists.length > 1 ? `<select name="artistId" aria-label="纹身师">${options(authorList(),filters.artistId,'全部纹身师')}</select>` : ''}
+      <button class="subtle" data-reset>重置</button>
+    </div><div id="results"></div>`;
+}
+function filterResults() {
+  const matches = studio.works.filter(w=>{
+    if (filters.status ? w.status !== filters.status : w.status === 'trash') return false;
+    if (filters.kind && w.kind !== filters.kind) return false;
+    if (filters.artistId && w.artistId !== filters.artistId) return false;
+    return !filters.q || [w.title,w.placement,w.theme,w.description,w.style].join(' ').toLowerCase().includes(filters.q.trim().toLowerCase());
+  });
+  $('#results').innerHTML = `<p class="total">共 ${matches.length} 件作品</p>${cards(matches)}`;
+}
+
+function profilePage() {
+  const a = person(profileId) || studio.user;
+  return `${heading(a.id === studio.user.id ? '个人资料' : '编辑资料 · '+a.name,
+    a.active ? `<a class="subtle" target="_blank" rel="noopener" href="/artist.html?artist=${encodeURIComponent(a.id)}">预览个人主页 ${icon('external')}</a>` : '')}
+    <form class="sheet" id="profile">
+      <div class="portrait">${avatar(a)}
+        <label class="secondary file-label">更换头像<input type="file" name="avatar" accept="${accepted}"></label>
+        <span class="hint">建议上传方形肖像</span>
+      </div>
+      <div class="grid">
+        ${field('艺名','name',a.name,'required maxlength="40"')}
+        ${field('英文艺名','englishName',a.englishName,'maxlength="60"')}
+        ${field('所在城市','city',a.city,'maxlength="60"')}
+        ${field('擅长风格','specialty',a.specialty,'placeholder="如 新中式、水墨" maxlength="100"')}
+        <label class="field wide"><span>个人简介</span><textarea rows="6" name="bio" maxlength="1600">${esc(a.bio)}</textarea></label>
+        ${field('Instagram','instagram',a.instagram,'maxlength="120"')}
+        ${field('小红书','xiaohongshu',a.xiaohongshu,'maxlength="120"')}
+      </div>
+      <label class="check"><input name="available" type="checkbox" ${a.available ? 'checked':''}>目前接受预约</label>
+      ${feedback}<button class="primary">保存资料</button>
+    </form>`;
+}
+function wireProfile() {
+  const a = person(profileId) || studio.user;
+  const file = $('#profile input[type=file]');
+  file.onchange = () => {
+    const image = file.files[0];
+    if (!image) return;
+    try { validateFile(image); } catch (e) {file.value = ''; notify(e.message); return;}
+    const picture = new Image();
+    const href = URL.createObjectURL(image);
+    picture.className = 'avatar';
+    picture.onload = () => URL.revokeObjectURL(href);
+    picture.onerror = () => {URL.revokeObjectURL(href); picture.replaceWith(document.createTextNode('已选择照片'));};
+    picture.src = href;
+    $('.portrait .avatar')?.replaceWith(picture);
+  };
+  formAction($('#profile'), async data=>{
+    const path = 'artists/' + a.id;
+    const {avatar:file, ...values} = Object.fromEntries(data);
+    values.available = Boolean(values.available);
+    await api(path,'PATCH',values);
+    if (file?.size) await api(path + '/avatar','POST',file);
+    await refresh();
+    notify('个人资料已保存');
+  });
+}
+function peoplePage() {
+  return `${heading('纹身师管理',`<button class="primary" data-invite>${icon('plus')}添加纹身师</button>`)}
+    <div class="people">${studio.artists.map(a=>`<article>
+      ${avatar(a)}
+      <div class="person"><strong>${esc(a.name)}</strong><small>${esc(a.email)}</small></div>
+      <span class="meta">${a.role === 'admin' ? '管理员' : '纹身师'} · ${a.active ? '正常' : '已停用'}</span>
+      <div class="actions"><button class="subtle" data-edit="${esc(a.id)}">编辑资料</button>
+      ${a.role!=='admin'?`<button class="subtle" data-toggle="${esc(a.id)}">${a.active?'停用':'启用'}</button>`:''}</div>
+    </article>`).join('')}</div>`;
+}
+function newPerson() {
+  showPanel(`<form class="compact"><div class="row"><h2 id="panel-title">添加纹身师</h2>${closeButton}</div>
+    ${field('艺名','name','','required maxlength="40"')}
+    ${field('登录邮箱','email','','required type="email" autocomplete="off"')}
+    ${secret('初始密码','password',true)}
+    <p class="hint">本地账号不会发送邮件。首次登录后可在账号设置中修改密码。</p>
+    ${feedback}<button class="primary full">创建账号</button></form>`);
+  formAction($('form',panel),async data=>{
+    await api('artists','POST',Object.fromEntries(data)); panel.close();
+    await refresh(); notify('已添加纹身师');
+  });
+}
+function settings() {
+  return `${heading('账号设置')}
+    <form class="sheet narrow" id="password"><h2>修改密码</h2>
+      <p class="hint">${esc(studio.user.email)}</p>
+      ${secret('当前密码','currentPassword')}
+      ${secret('新密码','password',true)}
+      ${secret('确认新密码','confirm',true)}
+      ${feedback}<button class="primary">保存新密码</button>
+    </form>
+    <button class="subtle logout" data-logout>${icon('out')}退出登录</button>`;
+}
+
+function render(next) {
+  view = next;
+  const title = view === 'works' && isAdmin() ? '作品管理' : links[view];
+  document.title = title + ' · 玄古道印';
+  app.innerHTML = `<div class="workspace">
+    <aside>${brand}<nav aria-label="工作台导航">
+      ${Object.entries(links).filter(([id])=>id !== 'people' || isAdmin()).map(([id,name])=>
+        `<button data-view="${id}" ${id === view?'aria-current="page"':''}>${icon(id)}${id === 'works' && isAdmin() ? '作品管理' : name}</button>`).join('')}
+    </nav>
+    <div class="signed-in">${avatar(studio.user)}
+      <div><strong>${esc(studio.user.name)}</strong><small>${isAdmin()?'管理员':'纹身师'}</small></div>
+      <button class="icon-btn" data-logout aria-label="退出登录" title="退出登录">${icon('out')}</button>
+    </div></aside>
+    <div class="desk">
+      <header class="top">${brand}<span class="local">本地工作台</span>${preview}</header>
+      <main class="content">${({home,works:worksPage,profile:profilePage,people:peoplePage,settings})[view]()}</main>
+    </div></div>`;
+  if (view === 'works') {
+    filterResults();
+    $('.filter-bar').oninput = e => {
+      filters[e.target.name] = e.target.value;
+      filterResults();
+    };
+  }
+  if (view === 'profile') wireProfile();
+  if (view === 'settings') formAction($('#password'),async data=>{
+    const {currentPassword,password,confirm} = Object.fromEntries(data);
+    if (password !== confirm) throw Error('两次输入的新密码不一致。');
+    await api('password','POST',{currentPassword,password});
+    $('#password').reset(); notify('登录密码已更新');
+  });
+}
+async function refresh(next = view) {
+  studio = await api('studio');
+  render(next);
+}
+
+app.addEventListener('click',async event=>{
+  const button = event.target.closest('button');
+  if (!button || !studio) return;
+  const d = button.dataset;
+  try {
+    if (d.view || d.stat || 'reset' in d || d.edit) {
+      filters = d.stat ? (d.stat === 'draft' ? {status:'draft'} : {status:'published',kind:d.stat}) : {};
+      profileId = d.edit || studio.user.id;
+      render(d.edit ? 'profile' : d.view || 'works');
+      window.scrollTo(0,0);
+    }
+    if ('logout' in d) {await api('logout','POST'); location.reload();}
+    if (d.work || 'upload' in d) editWork(studio,studio.works.find(w=>w.id === d.work),refresh);
+    if ('invite' in d) newPerson();
+    if (d.toggle) {
+      const a = person(d.toggle);
+      if (a.active && !confirm('停用「'+a.name+'」后，对方无法登录，个人资料和作品将从本地网站隐藏。继续吗？')) return;
+      await api('artists/'+a.id,'PATCH',{active:!a.active}); await refresh();
+      notify(a.active?'账号已停用':'账号已启用');
+    }
+  } catch(e) { notify(e.message); }
+});
+async function start() {
+  try {
+    const session = await api('session');
+    if (session.user) await refresh('home'); else access(session);
+  } catch (e) {
+    app.innerHTML = `<div class="loading"><p>${esc(e.message)}</p><button class="secondary">重试</button></div>`;
+    $('button',app).onclick = start;
+  }
+}
+start();
