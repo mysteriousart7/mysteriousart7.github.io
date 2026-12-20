@@ -22,7 +22,7 @@ function editWork(data, user, id, fields) {
   }
   for (const key of ['featured', 'consent']) if (key in fields) work[key] = flag(fields[key]);
   check(['draft', 'published', 'archived', 'trash'].includes(work.status), 400, '作品状态无效。');
-  check(['photo', 'design'].includes(work.kind), 400, '请选择纹身实拍或上身设计稿。');
+  check(['photo', 'design'].includes(work.kind), 400, '请选择纹身实拍或设计稿。');
   if (work.date) {
     const date = new Date(work.date);
     check(/^\d{4}-\d{2}-\d{2}$/.test(work.date) && Number.isFinite(date.getTime()) &&

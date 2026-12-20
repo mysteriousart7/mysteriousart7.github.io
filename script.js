@@ -46,6 +46,23 @@ window.addEventListener('pageshow', () => {
 });
 updateHeader();
 
+const copyName = $('.copy-name');
+if (copyName && navigator.clipboard?.writeText) {
+  const label = $('[role="status"]', copyName);
+  let reset;
+  copyName.hidden = false;
+  copyName.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('#studio-name').textContent);
+      label.textContent = '已复制';
+    } catch {
+      label.textContent = '请手动复制';
+    }
+    clearTimeout(reset);
+    reset = setTimeout(() => { label.textContent = '复制'; }, 2600);
+  });
+}
+
 const viewer = $('#viewer');
 if (viewer && typeof viewer.showModal === 'function') setupGallery(viewer);
 

@@ -87,6 +87,32 @@ button:focus-visible,a:focus-visible { outline: 2px solid #e6c27f; outline-offse
 .hero-caption { position: absolute; right: var(--edge); bottom: clamp(36px,6svh,88px); display: flex; align-items: center; gap: 1.1em; color: #ecd7b3; letter-spacing: .2em; text-shadow: 0 1px 4px #000 }
 .hero-caption span { height: 1px; width: 40px; background: #d7b57d99 }
 .hero-caption img { width: 31px; height: auto; transform: rotate(-15deg) }
+.about-jump { position: absolute; bottom: clamp(18px, 3.8svh, 52px); left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: .75em; padding: 12px; font-size: .9rem; letter-spacing: .22em; color: #ead6b4; text-shadow: 0 1px 5px #000 }
+.about-jump .icon { color: var(--gold); height: 1.4em; transition: transform .25s }
+.about-jump:hover .icon { transform: translateY(4px) }
+
+/* 关于我们 */
+.about { border-top: 1px solid var(--line); background: radial-gradient(ellipse at 86% 32%, #231d15, transparent 62%) }
+.about-layout { display: grid; grid-template-columns: 1.1fr 1fr; align-items: center; gap: clamp(50px, 7vw, 130px); max-width: 1340px; padding-block: clamp(74px, 8vw, 144px) }
+.about h2 { font-size: clamp(2.2rem, 3.15vw, 3.6rem); font-weight: 500; line-height: 1.25; letter-spacing: .14em; margin-bottom: clamp(22px, 2vw, 36px) }
+.about-story .prose { max-width: 35em }
+.about-link { display: inline-flex; gap: .85em; align-items: center; padding-block: 9px; margin-top: 20px; color: var(--gold); letter-spacing: .1em; font-size: .98rem }
+.about-link span { font: 1.25em/1 var(--latin); transition: transform .25s }
+.about-link:hover span { transform: translateX(4px) }
+.about-link:hover,.about-jump:hover,.copy-name:hover { color: var(--ivory) }
+.about-contact { position: relative; border-left: 1px solid var(--line); padding-left: clamp(50px, 7vw, 130px) }
+.about-contact::before { content: ""; position: absolute; top: 50%; left: -.5px; width: 7px; height: 7px; background: var(--gold); transform: translate(-50%, -50%) rotate(45deg) }
+.about-contact dl,.about-contact dd { margin: 0 }
+.about-contact dl > div + div { margin-top: 32px }
+.about-contact dt { display: flex; align-items: center; gap: .65em; color: var(--gold); font-size: .94rem; letter-spacing: .15em }
+.about-contact dd { display: flex; align-items: center; font-size: clamp(1.42rem, 1.85vw, 2rem); line-height: 1.45; letter-spacing: .14em; margin-top: 10px }
+.studio-cities span + span { padding-left: 1.35em; margin-left: 1.35em; border-left: 1px solid var(--line) }
+.studio-cities small { display: block; color: var(--muted); font: .78rem/1.5 var(--latin); text-transform: uppercase; letter-spacing: .2em; margin-top: 5px }
+.studio-social { gap: .8em; flex-wrap: wrap }
+#studio-name { user-select: all; -webkit-user-select: all }
+.copy-name { display: inline-flex; align-items: center; justify-content: center; gap: .45em; font: .86rem/1.5 var(--sans); color: var(--gold); padding: 0 .4em; min-height: 44px; letter-spacing: .05em }
+.about-contact .prose { margin-top: 8px; font-size: .94rem; max-width: 26em }
+.about-contact .about-link { margin-top: 9px }
 
 /* 每幅作品都在文档中，按原图比例排版 */
 .section { padding-block: clamp(48px, 5.2vw, 98px) clamp(65px, 6.7vw, 116px) }
@@ -197,6 +223,8 @@ dialog[open] { animation: rise .24s ease-out }
   #brand-title img { height: clamp(240px, 35vw, 320px) }
   .slogan { font-size: 1rem; letter-spacing: .27em }
   .hero-caption { gap: .9em; font-size: .92rem }
+  .about-layout { grid-template-columns: 1fr 1fr; gap: 5vw }
+  .about-contact { padding-left: 5vw }
   .gallery { gap: 36px 4vw }
   .gallery-row { display: contents }
   .piece { min-width: 32% }
@@ -215,7 +243,7 @@ dialog[open] { animation: rise .24s ease-out }
   .hero-image { inset: 0 0 auto; height: 72%; mask-image: linear-gradient(black 58%,transparent 100%); -webkit-mask-image: linear-gradient(black 58%,transparent 100%) }
   .hero-image img { object-position: center 41%; transform: scale(1.18); transform-origin: 50% 38% }
   .hero::before { background: linear-gradient(180deg,#060504c4,transparent 20%,transparent 36%,#0a090743 46%,#0a0907 71%),linear-gradient(90deg,#0b0a086e 5%,transparent 60%) }
-  .hero-inner { padding-block: max(245px,44svh) max(40px,7.2svh) }
+  .hero-inner { padding-block: max(245px,44svh) max(72px,9svh) }
   .hero-copy { width: 100%; display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto 1fr; column-gap: 5vw; align-items: start }
   .hero-lockup { display: contents }
   #brand-title { grid-area: 1 / 1 / 4 / 2; align-self: center }
@@ -228,6 +256,14 @@ dialog[open] { animation: rise .24s ease-out }
   .hero-caption { right: auto; left: var(--gutter); bottom: auto; top: calc(var(--header) + 24px); font-size: .81rem; gap: .55em; letter-spacing: .12em }
   .hero-caption span { width: 20px }
   .hero-caption img { width: 21px }
+  .about-jump { font-size: .81rem; bottom: max(10px, env(safe-area-inset-bottom)) }
+  .about-layout { grid-template-columns: 1fr; gap: 34px; padding-block: 52px }
+  .about h2 { font-size: 1.94rem }
+  .about-link { margin-top: 12px; font-size: .92rem }
+  .about-contact { padding: 36px 0 0; border-left: 0; border-top: 1px solid var(--line) }
+  .about-contact::before { top: -.5px; left: 50%; width: 6px; height: 6px }
+  .about-contact dl > div + div { margin-top: 26px }
+  .about-contact .prose { max-width: none }
   .section { padding-block: 42px 60px }
   .all-works { font-size: .88rem; letter-spacing: .05em; padding-bottom: .15em }
   .all-works .icon { display: none }

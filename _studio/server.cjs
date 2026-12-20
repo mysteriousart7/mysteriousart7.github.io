@@ -16,7 +16,7 @@ const mime = {
   '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml'
 };
 const staticPaths = new Set(['/style.css', '/script.js', '/assets/favicon.png', '/assets/fan.png',
-  '/assets/wordmark.png', '/assets/leaf.svg']);
+  '/assets/wordmark.png', '/assets/leaf.svg', '/images/front.jpg']);
 
 async function readBytes(req, limit) {
   const sizeError = '请求内容过大，单张图片不能超过 20 MB。';

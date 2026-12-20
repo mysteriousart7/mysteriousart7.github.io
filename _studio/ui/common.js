@@ -3,7 +3,7 @@ export const app = $('#app');
 export const panel = $('#panel');
 export const escape = value => String(value ?? '').replace(/[&<>"']/g, c =>
   ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
-export const types = {photo: '纹身实拍', design: '上身设计稿'};
+export const types = {photo: '纹身实拍', design: '设计稿'};
 export const states = {published:'已发布', draft:'草稿', archived:'已下架', trash:'回收站'};
 export const accepted = 'image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif,.heic,.heif';
 

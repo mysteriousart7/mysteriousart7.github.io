@@ -83,6 +83,19 @@ async function photo(path, type) {
   return form;
 }
 
+test('访客可从工作室介绍查看预约须知和设计稿', async t => {
+  const { client } = await fixture(t);
+  const visit = client();
+  const home = await visit('/');
+  assert.match(home, /href="#about"/);
+  assert.match(home, /id="about"[\s\S]*关于我们[\s\S]*西安[\s\S]*洛杉矶[\s\S]*小红书[\s\S]*玄古道印/);
+  assert.match(home, /href="\.\/faq\.html">预约前/);
+  assert.match(await visit('/faq.html'), /src="\.\/images\/front\.jpg"/);
+  assert.ok(Buffer.isBuffer(await visit('/images/front.jpg')));
+  assert.match(await visit('/designs.html'), /<h1 id="designs-title">设计稿<\/h1>/);
+  assert.match(await visit('/portfolio.html'), /<h2 id="designs-title">设计稿<\/h2>/);
+});
+
 test('首次绑定只允许一次，登录、修改密码和个人资料在重启后仍有效', async t => {
   const { client, restart } = await fixture(t);
   const admin = client(), visitor = client();
