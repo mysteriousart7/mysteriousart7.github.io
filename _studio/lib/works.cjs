@@ -9,13 +9,13 @@ function editWork(data, user, id, fields) {
   const now = new Date().toISOString();
   const work = existing ? { ...existing } : {
     id: randomUUID(), artistId: fields.artistId || user.id, kind: 'photo', status: 'draft',
-    title: '', description: '', placement: '', theme: '', style: '', color: '', size: '', date: '',
+    title: '', description: '', placement: '', style: '', color: '', size: '', date: '',
     featured: false, consent: false, createdAt: now
   };
   check(canManage(user, work.artistId) && (!fields.artistId || fields.artistId === work.artistId),
     403, '无权更改作品归属或管理他人的作品。');
   artistFor(data, user, work.artistId);
-  const limits = { title: 100, description: 500, kind: 20, status: 20, placement: 80, theme: 80,
+  const limits = { title: 100, description: 500, kind: 20, status: 20, placement: 80,
     style: 160, color: 80, size: 80, date: 10 };
   for (const [key, limit] of Object.entries(limits)) {
     if (key in fields) work[key] = text(fields[key], limit);
@@ -30,7 +30,7 @@ function editWork(data, user, id, fields) {
   }
   if (existing?.status === 'trash') check(['draft', 'trash'].includes(work.status), 400, '请先将作品恢复为草稿。');
   if (work.status === 'published') {
-    check(work.title && work.description && work.placement && work.theme, 400, '发布前请填写名称、简介、部位和题材。');
+    check(work.title && work.description && work.placement, 400, '发布前请填写名称、简介和部位。');
     check(work.kind !== 'photo' || work.consent, 400, '请确认已经获得顾客的展示授权。');
   }
   work.updatedAt = now;

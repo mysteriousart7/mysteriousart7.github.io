@@ -1,13 +1,21 @@
-import { $, panel, escape as esc, icon, field, feedback, closeButton, types, states, options,
+import { $, api, cloudMode, panel, escape as esc, icon, field, feedback, closeButton, types, states, options,
   showPanel, formAction, notify, showError, accepted, validateFile } from './common.js';
 
 const placements = ['手臂','前臂','臂弯','花臂','肩部','后背','前胸','腰部','大腿','小腿','脚踝','手腕'];
-const themes = ['瑞兽','花木','山水','人物','动物','书法','图腾','抽象'];
 function choices(label,key,value,items) {
   return `${field(label,key,value,`placeholder="选择或输入" maxlength="80" list="${key}-items"`)}
     <datalist id="${key}-items">${items.map(name=>`<option value="${name}">`).join('')}</datalist>`;
 }
-function send(data,id) {
+async function send(data,id) {
+  if (cloudMode) {
+    const status = $('.saving',panel);
+    status.hidden = false;
+    status.textContent = data.has('file') ? '正在处理并上传图片…' : '正在保存…';
+    try {
+      const result = await api(id ? 'works/' + id : 'works', id ? 'PATCH' : 'POST', data);
+      return result.work;
+    } finally { status.hidden = true; }
+  }
   return new Promise((resolve,reject)=>{
     const req = new XMLHttpRequest();
     const status = $('.saving',panel);
@@ -56,7 +64,6 @@ export function editWork(studio, existing, refresh) {
         <label class="field wide"><span>作品名称</span><input name="title" maxlength="100" placeholder="为作品命名" value="${esc(work.title)}"></label>
         <label class="field wide"><span>一句话简介</span><textarea rows="3" name="description" placeholder="简要描述画面与设计灵感" maxlength="500">${esc(work.description)}</textarea></label>
         ${choices('纹身部位','placement',work.placement,placements)}
-        ${choices('作品题材','theme',work.theme,themes)}
         <details class="wide">
           <summary>更多信息<span>风格、色彩、尺寸与日期</span></summary>
           <div class="grid">
@@ -66,7 +73,7 @@ export function editWork(studio, existing, refresh) {
             ${field('完成日期','date',work.date,'type="date"')}
           </div>
         </details>
-        <label class="check wide"><input name="featured" type="checkbox" ${work.featured ? 'checked':''}>设为精选作品，可用于首页展示</label>
+        <label class="check wide"><input name="featured" type="checkbox" ${work.featured ? 'checked':''}>设为精选作品</label>
         <label class="check wide" id="consent"><input name="consent" type="checkbox" ${work.consent ? 'checked':''}>已取得顾客的照片展示授权</label>
       </div>
     </div>
@@ -143,19 +150,19 @@ export function editWork(studio, existing, refresh) {
   }
   formAction(form,async (data,status)=>{
     if (status === 'trash') {
-      if (!confirm('移到回收站后作品将从本地网站隐藏，可以恢复为草稿。')) return;
+      if (!confirm('移到回收站后作品将从网站隐藏，可以恢复为草稿。')) return;
       const request = new FormData();
       request.set('status','trash');
       await send(request,work.id);
       return complete('已移到回收站');
     }
     if (!status) return;
-    if (status === 'archived' && !confirm('下架后，这件作品将从本地网站隐藏。确定下架吗？')) return;
+    if (status === 'archived' && !confirm('下架后，这件作品将从网站隐藏。确定下架吗？')) return;
     if (!existing && !files[index]) throw Error('请先选择作品图片。');
     if (status === 'published') {
-      const required = ['title','description','placement','theme'];
+      const required = ['title','description','placement'];
       const key = required.find(k=>!data.get(k).trim());
-      if (key) { form.elements[key].focus(); throw Error('发布前请填写名称、简介、部位和题材。'); }
+      if (key) { form.elements[key].focus(); throw Error('发布前请填写名称、简介和部位。'); }
       if (data.get('kind') === 'photo' && !data.has('consent')) throw Error('发布实拍前，请确认已取得顾客的照片展示授权。');
     }
     if (files[index]) data.set('file',files[index]);
@@ -172,7 +179,7 @@ export function editWork(studio, existing, refresh) {
       form.elements.title.focus();
       await refresh();
     } else {
-      await complete(status==='draft' ? '已保存到草稿' : status==='archived' ? '作品已下架' : published ? '修改已保存' : '作品已发布到本地网站');
+      await complete(status==='draft' ? '已保存到草稿' : status==='archived' ? '作品已下架' : published ? '修改已保存' : '作品已发布到网站');
     }
   });
 }

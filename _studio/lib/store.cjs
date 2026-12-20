@@ -16,7 +16,7 @@ function check(condition, status, message) {
 }
 
 // Keep existing profiles, including inactive accounts and artist-edited content.
-// Only the paths of the original flat image collection need to move.
+// Match by ID so an earlier password never follows an artist's display order.
 function migrateProfiles(data, { artists, works }) {
   for (const artist of artists) {
     const saved = data.artists.find(a => a.id === artist.id);
@@ -31,45 +31,70 @@ function migrateProfiles(data, { artists, works }) {
     if (paths.has(work.id) && /^\/images\/[^/]+\.jpeg$/i.test(work.image)) {
       work.image = paths.get(work.id);
     }
+    delete work.theme;
   }
-  data.version = 2;
+  for (const artist of data.artists) {
+    // Keep legacy contact information out of both public and signed-in profiles.
+    if (artist.email) (data.legacyEmails ??= {})[artist.id] = artist.email;
+    delete artist.email;
+    artist.username = data.passwords[artist.id] ? artist.id.toLowerCase().slice(0, 32) : '';
+    if (artist.id === 'yuqi' && !data.passwords.yuqi) artist.role = 'artist';
+  }
+  data.version = 3;
 }
 
-// A single, loopback-only process owns this file. Never store uploaded bytes or
-// password hashes on the public profile returned to the browser.
+// The CLI can initialize an account while the loopback server is running.
+// Notice atomic renames on reads and serialize the short read/modify/write step.
 function openStore(directory, seed) {
   const file = path.join(directory, 'studio.json');
+  const lock = file + '.lock';
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
-  let data;
-  if (fs.existsSync(file)) {
-    data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (![1, 2].includes(data.version) || !data.artists?.length || !data.passwords || !Array.isArray(data.works)) {
+  let data, revision;
+  function current() {
+    const stat = fs.statSync(file, { throwIfNoEntry: false, bigint: true });
+    const stamp = stat && [stat.ino, stat.mtimeNs, stat.size].join(':');
+    if (data && revision === stamp) return data;
+    if (!stat) {
+      if (data) throw new Error('工作室数据文件已移走，请检查后重新启动。');
+      const { artists, works } = seed();
+      data = { version: 3, artists, works, passwords: {} };
+      return data;
+    }
+    const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (![1, 2, 3].includes(saved.version) || !saved.artists?.length || !saved.passwords || !Array.isArray(saved.works)) {
       throw new Error('本地工作室数据格式不正确，已停止加载。');
     }
     // The next successful edit persists the migration atomically with the edit.
-    if (data.version === 1) migrateProfiles(data, seed());
-  } else {
-    const { artists, works } = seed();
-    data = { version: 2, artists, works, passwords: {} };
+    if (saved.version < 3) migrateProfiles(saved, seed());
+    revision = stamp;
+    data = saved;
+    return data;
   }
-
+  current();
   return {
-    get data() { return data; },
-    get needsSetup() { return !data.passwords[data.artists[0].id]; },
+    get data() { return current(); },
     // Validate and commit synchronously after async hashing/image processing.
     // An error before rename leaves both the previous file and memory intact.
     update(apply) {
-      const next = structuredClone(data);
-      const result = apply(next);
       const temp = path.join(directory, randomUUID() + '.tmp');
       try {
+        fs.closeSync(fs.openSync(lock, 'wx', 0o600));
+      } catch (error) {
+        if (error.code === 'EEXIST') throw new InputError(409, '工作室数据正在保存，请稍后重试。');
+        throw error;
+      }
+      try {
+        const next = structuredClone(current());
+        const result = apply(next);
         fs.writeFileSync(temp, JSON.stringify(next), { mode: 0o600, flag: 'wx' });
         fs.renameSync(temp, file);
+        // Force a refresh on the next read, even if this was the first write.
+        revision = null;
+        return result;
       } finally {
+        fs.rmSync(lock, { force: true });
         fs.rmSync(temp, { force: true });
       }
-      data = next;
-      return result;
     }
   };
 }
@@ -86,7 +111,7 @@ function artistFor(data, user, id) {
 }
 
 function publicData({ artists, works }) {
-  const profiles = artists.filter(a => a.active).map(({ email, role, active, ...profile }) => profile);
+  const profiles = artists.filter(a => a.active).map(({ username, email, role, active, ...profile }) => profile);
   const ids = new Set(profiles.map(a => a.id));
   const published = works.filter(w => w.status === 'published' && ids.has(w.artistId));
   return { artists: profiles, works: published };

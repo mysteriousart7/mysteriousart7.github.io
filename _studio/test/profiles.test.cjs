@@ -2,11 +2,16 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { mkdtempSync, writeFileSync, rmSync } = require('node:fs');
+const { mkdtempSync, writeFileSync, readFileSync, rmSync } = require('node:fs');
 const { join } = require('node:path');
 const { tmpdir } = require('node:os');
 const { openStore, publicData } = require('../lib/store.cjs');
-const { createAuth } = require('../lib/auth.cjs');
+const { createAuth, initializeAdmin } = require('../lib/auth.cjs');
+
+const session = () => ({
+  headers: {},
+  setHeader(key, value) { if (key === 'Set-Cookie') this.headers.cookie = value.split(';')[0]; }
+});
 
 function directory(t) {
   const dir = mkdtempSync(join(tmpdir(), 'tattoo-profiles-'));
@@ -16,7 +21,7 @@ function directory(t) {
 
 function seed() {
   const artists = Object.entries({ zhimo: '之墨', uu: 'UU', muheng: '目恒', yuqi: '与栖' })
-    .map(([id, name]) => ({ id, name, role: id === 'zhimo' ? 'admin' : 'artist', email: '', active: true }));
+    .map(([id, name]) => ({ id, name, role: id === 'yuqi' ? 'admin' : 'artist', username: '', active: true }));
   artists[0].avatar = '/images/zhimo/portrait.jpg';
   return { artists, works: [
     { id: 'seed-12345678', image: '/images/zhimo/photos/leaf.jpeg' },
@@ -29,7 +34,7 @@ test('旧工作台更新素材路径，保留编辑、停用和自行上传的�
   const previous = {
     version: 1, passwords: { zhimo: { hash: 'existing' } },
     artists: [
-      { ...seed().artists[0], avatar: '/images/768.jpg', name: '原艺名', bio: '保留简介' },
+      { ...seed().artists[0], role: 'admin', avatar: '/images/768.jpg', name: '原艺名', bio: '保留简介' },
       { id: 'existing-uu', name: 'uu', active: false, avatar: '/media/custom/avatar.jpg' }
     ],
     works: [
@@ -39,10 +44,10 @@ test('旧工作台更新素材路径，保留编辑、停用和自行上传的�
   };
   writeFileSync(join(dir, 'studio.json'), JSON.stringify(previous));
   const store = openStore(dir, seed);
-  assert.equal(store.needsSetup, false);
+  assert.equal(store.data.version, 3);
   assert.deepEqual(store.data.artists.map(a => a.id), ['zhimo', 'existing-uu', 'muheng', 'yuqi']);
-  assert.deepEqual(store.data.artists[0], { ...previous.artists[0], avatar: seed().artists[0].avatar });
-  assert.deepEqual(store.data.artists[1], previous.artists[1]);
+  assert.deepEqual(store.data.artists[0], { ...previous.artists[0], username:'zhimo', avatar: seed().artists[0].avatar });
+  assert.deepEqual(store.data.artists[1], { ...previous.artists[1], username:'' });
   assert.deepEqual(store.data.works[0], { ...previous.works[0], image: seed().works[0].image });
   assert.deepEqual(store.data.works[1], previous.works[1]);
   store.update(data => { data.artists[2].active = false; });
@@ -53,15 +58,17 @@ test('只有管理员能为预置档案开通一次登录，原有资料随账�
   const dir = directory(t);
   const store = openStore(dir, seed);
   const auth = createAuth(store);
-  const session = () => ({
-    headers: {},
-    setHeader(key, value) { if (key === 'Set-Cookie') this.headers.cookie = value.split(';')[0]; }
-  });
   const admin = session(), member = session();
-  const credentials = { email: 'uu@example.test', password: 'Local-test-1234' };
+  const credentials = { username: 'uu', password: 'Local-test-1234' };
   const bind = { artistId: 'uu', ...credentials };
   assert.deepEqual(store.data.passwords, {});
-  await auth.setup(admin, admin, { email: 'owner@example.test', password: 'Test-admin-1234' });
+  assert.equal(auth.setup, undefined);
+  await assert.rejects(auth.login(member, member, credentials), { status: 401 });
+  await initializeAdmin(store, 'Test-admin-1234');
+  await auth.login(admin, admin, { username: ' YuQi ', password: 'Test-admin-1234' });
+  assert.equal(auth.current(admin).role, 'admin');
+  assert.equal(auth.current(admin).id, 'yuqi');
+  await assert.rejects(initializeAdmin(store, 'another-password'), { status: 409 });
   auth.editArtist(admin, 'uu', { bio: '已编辑的简介' });
   await assert.rejects(auth.addArtist(member, bind), { status: 401 });
   await assert.rejects(auth.addArtist(admin, { name: 'uu', ...credentials }), { status: 409 });
@@ -71,12 +78,100 @@ test('只有管理员能为预置档案开通一次登录，原有资料随账�
   assert.equal(user.id, 'uu');
   assert.equal(user.bio, '已编辑的简介');
   assert.equal(user.role, 'artist');
-  assert.ok(!JSON.stringify(publicData(store.data)).includes(credentials.email));
-  const other = { ...bind, email: 'another@example.test' };
+  for (const artist of publicData(store.data).artists) {
+    for (const key of ['username','email','role']) assert.ok(!(key in artist));
+  }
+  const other = { ...bind, username: 'another' };
   await assert.rejects(auth.addArtist(admin, other), { status: 409 });
   await assert.rejects(auth.addArtist(member, { ...other, artistId: 'yuqi' }), { status: 403 });
-  auth.editArtist(admin, 'yuqi', { active: false });
-  await assert.rejects(auth.addArtist(admin, { ...other, artistId: 'yuqi' }), { status: 409 });
+  assert.throws(() => auth.editArtist(member, 'uu', { role:'admin' }), { status:403 });
+  assert.throws(() => auth.editArtist(member, 'uu', { username:'yuqi' }), { status:403 });
+  for (const username of ['New@invalid','a..b','user.']) {
+    await assert.rejects(auth.addArtist(admin, { ...other, username }), { status: 400 });
+  }
+  await assert.rejects(auth.addArtist(admin, { ...other, artistId: 'muheng', username:'zhimo' }), { status: 409 });
+  auth.editArtist(admin, 'muheng', { active: false });
+  await assert.rejects(auth.addArtist(admin, { ...other, artistId: 'muheng' }), { status: 409 });
+  const { artist } = await auth.addArtist(admin, { name:'新纹身师', username:'New.1', password:credentials.password });
+  assert.equal(artist.username, 'new.1');
+  assert.equal(artist.role, 'artist');
   const restarted = createAuth(openStore(dir, seed));
   assert.equal((await restarted.login(member, member, credentials)).user.id, 'uu');
+});
+
+test('迁移时保留之墨原密码和权限，直到与栖的密码设置成功', async t => {
+  const dir = directory(t);
+  const scratch = openStore(directory(t), seed);
+  const oldPassword = 'Old-password-123';
+  const newPassword = 'New-password-456';
+  await initializeAdmin(scratch, oldPassword);
+  const saved = {
+    version: 2, passwords: { zhimo: scratch.data.passwords.yuqi },
+    artists: [{ id:'zhimo', name:'之墨', role:'admin', active:true, email:'old@example.test' }],
+    works: [{ id:'local', image:'/media/keep/full.jpg', theme:'old', placement:'手臂' }]
+  };
+  const file = join(dir, 'studio.json');
+  writeFileSync(file, JSON.stringify(saved));
+  const web = openStore(dir, seed);
+  const cli = openStore(dir, seed);
+  const auth = createAuth(web);
+  const old = session(), owner = session();
+  const zhimo = { username:'zhimo', password:oldPassword };
+  const yuqi = { username:'yuqi', password:newPassword };
+  await auth.login(old, old, zhimo);
+  assert.equal(auth.current(old).role, 'admin');
+  assert.equal(auth.current(old).email, undefined);
+  await assert.rejects(auth.login(owner, owner, { ...yuqi, password:oldPassword }), { status:401 });
+  await assert.rejects(auth.addArtist(old, { artistId:'yuqi', ...yuqi }), { status:409 });
+  await assert.rejects(initializeAdmin(cli, 'short'), { status:400 });
+  assert.deepEqual(JSON.parse(readFileSync(file)), saved);
+  auth.editArtist(old, 'zhimo', { bio:'两个进程之间的改动' });
+  await initializeAdmin(cli, newPassword);
+  assert.equal(auth.current(old).bio, '两个进程之间的改动');
+  assert.equal(auth.current(old).role, 'artist');
+  await assert.rejects(auth.addArtist(old, { name:'普通账号', username:'other', password:oldPassword }), { status:403 });
+  await auth.login(owner, owner, yuqi);
+  assert.equal(auth.current(owner).role, 'admin');
+  await auth.login(old, old, zhimo);
+  assert.equal(auth.current(old).id, 'zhimo');
+  await assert.rejects(auth.login(owner, owner, { ...yuqi, password:oldPassword }), { status:401 });
+  assert.deepEqual(web.data.passwords.zhimo, saved.passwords.zhimo);
+  assert.deepEqual(web.data.works, [{ id:'local', image:'/media/keep/full.jpg', placement:'手臂' }]);
+  assert.deepEqual(web.data.artists.filter(a => a.role === 'admin').map(a => a.id), ['yuqi']);
+  auth.editArtist(old, 'zhimo', { city:'西安' });
+  assert.equal(cli.data.artists[0].city, '西安');
+  assert.equal(cli.data.artists[0].role, 'artist');
+});
+
+test('同时首次初始化只能有一个成功，写入失败时保留存档', async t => {
+  const dir = directory(t);
+  const store = openStore(dir, seed);
+  const result = await Promise.allSettled([
+    initializeAdmin(openStore(dir, seed), 'first-password'),
+    initializeAdmin(openStore(dir, seed), 'second-password')
+  ]);
+  assert.equal(result.filter(r => r.status === 'fulfilled').length, 1);
+  assert.equal(result.find(r => r.status === 'rejected').reason.status, 409);
+  const before = structuredClone(store.data);
+  assert.ok(before.passwords.yuqi);
+  writeFileSync(join(dir, 'studio.json.lock'), '');
+  assert.throws(() => store.update(data => { data.artists = []; }), { status:409 });
+  assert.deepEqual(openStore(dir, seed).data, before);
+});
+
+test('已有与栖账号须凭原密码升级，不能用初始化命令改密', async t => {
+  const dir = directory(t);
+  const store = openStore(dir, seed);
+  const originalPassword = 'Saved-password-789';
+  await initializeAdmin(store, originalPassword);
+  const record = structuredClone(store.data.passwords.yuqi);
+  store.update(data => {
+    data.artists.find(a => a.id === 'yuqi').role = 'artist';
+    data.artists.find(a => a.id === 'zhimo').role = 'admin';
+  });
+  await assert.rejects(initializeAdmin(store, 'New-password-000'), { status:403 });
+  assert.equal(store.data.artists.find(a => a.id === 'zhimo').role, 'admin');
+  await initializeAdmin(store, originalPassword);
+  assert.deepEqual(store.data.passwords.yuqi, record);
+  assert.equal(store.data.artists.find(a => a.id === 'yuqi').role, 'admin');
 });

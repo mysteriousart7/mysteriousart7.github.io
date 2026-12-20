@@ -79,7 +79,14 @@ export function showError(root, message) {
   el.hidden = !message;
   if (message) el.scrollIntoView({block:'nearest'});
 }
+// Only the public build defines these constants. The offline preview keeps its
+// own HttpOnly cookie and never sends local credentials to the hosted project.
+export const cloudMode = typeof __SUPABASE_URL__ !== 'undefined';
 export async function api(endpoint, method = 'GET', data) {
+  if (cloudMode) {
+    const { cloudApi } = await import('./cloud.js');
+    return cloudApi(endpoint, method, data);
+  }
   const body = data instanceof Blob || data instanceof FormData ? data : JSON.stringify(data);
   const headers = typeof body === 'string' ? {'Content-Type':'application/json'} : {};
   let response;

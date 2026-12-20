@@ -5,9 +5,18 @@
     "dev": "node _studio/server.cjs",
     "test": "node --test _studio/test/*.test.cjs",
     "thumbnails": "node scripts/thumbnails.cjs",
-    "metadata": "node scripts/metadata.cjs"
+    "metadata": "node scripts/metadata.cjs",
+    "admin:init": "node _studio/init-admin.cjs",
+    "admin:init:cloud": "node --env-file=.env.local _studio/init-cloud-admin.cjs",
+    "check:cloud": "node --env-file=.env.local scripts/check-supabase.cjs",
+    "build:cloud": "node --env-file=.env.local scripts/build-site.cjs"
   },
   "devDependencies": {
-    "sharp": "0.35.6"
+    "esbuild": "^0.28.2",
+    "sharp": "0.35.6",
+    "supabase": "^3.7.0"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "2.99.0"
   }
 }

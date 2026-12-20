@@ -11,12 +11,16 @@ const { join, resolve } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const root = resolve(__dirname, '../..');
-const owner = { email: 'owner@example.test', password: 'Local-test-1234' };
-const member = { name: '山岚', email: 'artist@example.test', password: 'Studio-test-1234' };
+const owner = { username: 'yuqi', password: 'Local-test-1234' };
+const member = { name: '山岚', username: 'shanlan', password: 'Studio-test-1234' };
 
 // Every scenario gets its own loopback server and a disposable data directory.
 async function fixture(t) {
   const dir = await mkdtemp(join(tmpdir(), 'tattoo-studio-test-'));
+  const { openStore } = require('../lib/store.cjs');
+  const { initializeAdmin } = require('../lib/auth.cjs');
+  const { seed } = require('../public.cjs');
+  await initializeAdmin(openStore(dir, seed), owner.password);
   const socket = createServer().listen(0, '127.0.0.1');
   await once(socket, 'listening');
   const port = socket.address().port;
@@ -127,31 +131,31 @@ test('四位纹身师均可访问，作品的公开署名、作者链接和归�
   assert.ok(empty.includes('暂无公开作品') && !empty.includes('银杏知秋'));
 });
 
-test('首次绑定只允许一次，登录、修改密码和个人资料在重启后仍有效', async t => {
+test('禁用公开注册，登录、修改密码和个人资料在重启后仍有效', async t => {
   const { client, restart } = await fixture(t);
   const admin = client(), visitor = client();
-  assert.equal((await admin('/api/session')).needsSetup, true);
+  assert.equal((await admin('/api/session')).user, null);
   assert.ok((await visitor('/portfolio.html')).includes('墨鹿流金'));
   await visitor('/api/studio', 'GET', null, [401, 403]);
   await visitor('/api/setup', 'POST', owner, [403], 'https://other.example');
-  const { user } = await admin('/api/setup', 'POST', owner);
+  const { user } = await admin('/api/login', 'POST', owner);
   assert.equal(user.role, 'admin');
-  assert.equal(user.name, '之墨');
+  assert.equal(user.name, '与栖');
   assert.equal((await admin('/api/studio')).works.length, 14);
-  await visitor('/api/setup', 'POST', member, [401, 403, 409]);
+  await visitor('/api/setup', 'POST', member, [401, 403, 404]);
   await visitor('/.studio-data/studio.json', 'GET', null, [403, 404]);
   await visitor('/_studio/server.cjs', 'GET', null, [403, 404]);
   await admin('/api/artists/' + user.id, 'PATCH', { bio: '山水之间测试简介' });
   const password = 'Changed-test-4321';
   await admin('/api/password', 'POST', { currentPassword: owner.password, password });
   await restart();
-  assert.equal((await visitor('/api/session')).needsSetup, false);
+  assert.equal((await visitor('/api/session')).user, null);
   await visitor('/api/login', 'POST', owner, [401, 403]);
   await visitor('/api/login', 'POST', { ...owner, password });
   assert.equal((await visitor('/api/studio')).user.bio, '山水之间测试简介');
   const page = await visitor('/artist.html?artist=' + user.id);
   assert.match(page, /山水之间测试简介/);
-  assert.ok(!page.includes(owner.email));
+  assert.ok(!page.includes(owner.password));
   await visitor('/api/logout', 'POST', {});
   await visitor('/api/studio', 'GET', null, [401, 403]);
 });
@@ -159,12 +163,12 @@ test('首次绑定只允许一次，登录、修改密码和个人资料在重�
 test('草稿与原图隔离、发布校验、访客预览、下架、回收、账号停用', async t => {
   const { client } = await fixture(t);
   const admin = client(), artist = client(), peer = client(), guest = client();
-  const { user } = await admin('/api/setup', 'POST', owner);
+  const { user } = await admin('/api/login', 'POST', owner);
   const { artist: profile } = await admin('/api/artists', 'POST', member);
-  const other = { ...member, name: '半夏', email: 'peer@example.test' };
+  const other = { ...member, name: '半夏', username: 'banxia' };
   await admin('/api/artists', 'POST', other);
-  await peer('/api/login', 'POST', { email: other.email, password: other.password });
-  await artist('/api/login', 'POST', { email: member.email, password: member.password });
+  await peer('/api/login', 'POST', { username: other.username, password: other.password });
+  await artist('/api/login', 'POST', { username: member.username, password: member.password });
   const own = await artist('/api/studio');
   assert.deepEqual(own.works, []);
   assert.deepEqual(own.artists.map(a => a.id), [profile.id]);
@@ -172,7 +176,7 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
   await artist('/api/works/' + seeded.id, 'PATCH', { status: 'trash' }, [403, 404]);
   await artist('/api/artists/' + user.id, 'PATCH', { name: '山岚' }, [403, 404]);
   await artist('/api/artists/' + profile.id, 'PATCH', { role: 'admin' }, [403]);
-  await artist('/api/artists', 'POST', { ...member, email: 'other@example.test' }, [403, 404]);
+  await artist('/api/artists', 'POST', { ...member, username: 'other' }, [403, 404]);
 
   const { work } = await artist('/api/works', 'POST', await photo('images/zhimo/photos/hua-jian.jpeg', 'image/jpeg'));
   const path = '/api/works/' + work.id;
@@ -186,7 +190,7 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
     await peer(url, 'GET', null, [403, 404]);
     assert.ok(Buffer.isBuffer(await artist(url)));
   }
-  const fields = { title: '林中听风测试', description: '墨线穿过<枝叶>。', placement: '手臂', theme: '花木' };
+  const fields = { title: '林中听风测试', description: '墨线穿过<枝叶>。', placement: '手臂' };
   await artist(path, 'PATCH', { status: 'published', consent: true }, [400, 422]);
   await artist(path, 'PATCH', { ...fields, status: 'published', consent: false }, [400, 422]);
   await artist(path, 'PATCH', { ...fields, status: 'published', consent: true });
@@ -205,13 +209,13 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
   assert.equal((await artist(path, 'PATCH', { status: 'draft' })).work.status, 'draft');
   await admin('/api/artists/' + profile.id, 'PATCH', { active: false });
   await artist('/api/studio', 'GET', null, [401, 403]);
-  await guest('/api/login', 'POST', { email: member.email, password: member.password }, [401, 403]);
+  await guest('/api/login', 'POST', { username: member.username, password: member.password }, [401, 403]);
 });
 
 test('PNG 和 WebP 可生成缩略图，伪装成图片的文本被拒绝', async t => {
   const { client } = await fixture(t);
   const admin = client();
-  const { user } = await admin('/api/setup', 'POST', owner);
+  const { user } = await admin('/api/login', 'POST', owner);
   const avatar = new Blob([await readFile(join(root, 'images/zhimo/portrait.jpg'))], { type: 'image/jpeg' });
   const saved = await admin('/api/artists/' + user.id + '/avatar', 'POST', avatar);
   assert.ok(Buffer.isBuffer(await client()(saved.artist.avatar)));

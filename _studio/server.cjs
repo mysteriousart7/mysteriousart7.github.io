@@ -79,9 +79,8 @@ function createServer({ dataDir = process.env.STUDIO_DATA_DIR || path.join(root,
   async function api(req, res, url) {
     const route = req.method + ' ' + url;
     if (route === 'GET /api/session') {
-      return { user: auth.current(req), needsSetup: store.needsSetup, covers: covers(store.data) };
+      return { user: auth.current(req), covers: covers(store.data) };
     }
-    if (route === 'POST /api/setup') return auth.setup(req, res, await json(req));
     if (route === 'POST /api/login') return auth.login(req, res, await json(req));
     if (route === 'POST /api/logout') return auth.logout(req, res);
 
@@ -149,7 +148,7 @@ function createServer({ dataDir = process.env.STUDIO_DATA_DIR || path.join(root,
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'same-origin');
     res.setHeader('Cross-Origin-Resource-Policy', 'same-origin');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://dpnehieoqdnxeaqdmrqp.supabase.co/storage/v1/object/; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
     handle(req, res).catch(error => {
       const status = error instanceof InputError ? error.status : error.code === 'ENOENT' ? 404 : 500;
       if (status === 500) console.error(error);
@@ -162,7 +161,7 @@ function createServer({ dataDir = process.env.STUDIO_DATA_DIR || path.join(root,
 
 if (require.main === module) {
   const server = createServer();
-  server.listen(Number(process.env.PORT || 8787), '127.0.0.1', () => {
+  server.listen(Number(process.env.PORT || 3001), '127.0.0.1', () => {
     console.log('本地纹身师工作台  http://127.0.0.1:' + server.address().port + '/admin/');
   });
 }

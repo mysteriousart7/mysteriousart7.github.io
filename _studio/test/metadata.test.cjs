@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { withMetadata } = require('../../scripts/metadata.cjs');
+const { seed, render } = require('../public.cjs');
 
 const source = file => readFileSync(join(__dirname, '../..', file), 'utf8');
 const structured = html => JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
@@ -63,7 +64,37 @@ test('问答与作品数据取自访客实际看到的内容', () => {
       assert.ok(item.name && item.description && item.creator.name);
       assert.ok(html.includes('纹身师 · ' + item.creator.name));
       assert.ok(item.image.startsWith('https://ma-tattoo.com/images/'));
+      assert.equal(item.keywords.length, 1);
+      assert.ok(html.includes('<small>' + item.keywords[0] + '</small>'));
     }
+  }
+});
+
+test('公开存储图支持作品、缩略图与肖像，临时签名地址不写进搜索信息', () => {
+  const base = 'https://dpnehieoqdnxeaqdmrqp.supabase.co/storage/v1/object/';
+  const photo = base + 'public/gallery/photo.jpg';
+  const thumb = base + 'public/gallery/thumb.webp';
+  const avatar = base + 'public/gallery/portrait.jpg';
+  const { artists, works } = seed();
+  artists[0].avatar = avatar;
+  const example = { ...works[0], image: photo, thumb, srcset: thumb + ' 320w' };
+  const data = { artists, works: [example] };
+  const gallery = render('/photos.html', data);
+  assert.ok(gallery.includes('href="' + photo + '"'));
+  assert.ok(gallery.includes('src="' + thumb + '" srcset="' + thumb + ' 320w"'));
+  const [entry] = page(gallery).mainEntity.itemListElement;
+  assert.equal(entry.item.image, photo);
+  assert.equal(page(render('/artist.html', data)).mainEntity[0].image, avatar);
+  example.image = base + 'sign/gallery/photo.jpg?token=example';
+  const signed = render('/photos.html', data);
+  assert.ok(signed.includes('href="' + example.image + '"'));
+  assert.ok(!JSON.stringify(structured(signed)).includes('token='));
+  for (const unsafe of ['//elsewhere.test/img', 'javascript:alert(1)', base.replace('.co/', '.co.elsewhere.test/'),
+    base.replace('https:', 'http:'), base + '%2e%2e/external', base.replace('object/', 'other/')]) {
+    artists[0].avatar = example.image = unsafe;
+    assert.ok(!render('/artist.html', data).includes(unsafe));
+    assert.ok(!render('/', data).includes(unsafe));
+    assert.equal(page(render('/photos.html', data)).mainEntity.numberOfItems, 0);
   }
 });
 

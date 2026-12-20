@@ -3,6 +3,6 @@ set -eu
 if ! git diff --cached --quiet -- images/ photos.html designs.html portfolio.html scripts/thumbnails.cjs; then
   node scripts/thumbnails.cjs --staged
 fi
-if ! git diff --cached --quiet -- index.html artist.html photos.html designs.html portfolio.html faq.html scripts/metadata.cjs; then
+if ! git diff --cached --quiet -- index.html artist.html photos.html designs.html portfolio.html faq.html scripts/metadata.cjs scripts/page-data.cjs; then
   node scripts/metadata.cjs --staged
 fi

@@ -1,0 +1,24 @@
+#:schema https://supabase.com/schemas/config/v1.json
+project_id = "ma-tattoo"
+
+# Deliberately declare only settings managed by this repository.
+[auth]
+site_url = "https://ma-tattoo.com"
+additional_redirect_urls = ["https://www.ma-tattoo.com", "http://localhost:3001", "http://127.0.0.1:3001"]
+enable_signup = false
+enable_anonymous_sign_ins = false
+minimum_password_length = 8
+
+[auth.email]
+# Username/password sign-in uses an internal email alias. New users are admin-created.
+enabled = true
+
+[storage.buckets.studio-media]
+public = false
+file_size_limit = "20MiB"
+allowed_mime_types = ["image/jpeg", "image/webp"]
+
+[functions.studio]
+# Public catalog and login share this function. Private routes explicitly verify
+# the user token with Auth, the account mapping and active artist on each call.
+verify_jwt = false
