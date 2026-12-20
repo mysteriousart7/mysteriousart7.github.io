@@ -54,9 +54,6 @@ button:focus-visible,a:focus-visible { outline: 2px solid #e6c27f; outline-offse
 .inner-page { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; padding-top: var(--header) }
 .inner-page main { flex: 1 }
 .inner-page .masthead { background-color: #100f0df5 }
-.artist-page main { display: flex; align-items: stretch }
-.artist-page .artist { width: 100%; border: 0 }
-.artist-text .discover { width: fit-content; margin: 34px 0 0 }
 .portfolio-heading { padding-top: clamp(45px,5.25vw,90px) }
 .portfolio-heading + .works { padding-top: clamp(32px,3.8vw,60px) }
 .portfolio-page .section-head h2 { font-size: clamp(1.45rem,2.1vw,2.45rem); color: #e6d3af }
@@ -129,6 +126,9 @@ button:focus-visible,a:focus-visible { outline: 2px solid #e6c27f; outline-offse
 .work-copy { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding-top: 21px }
 .work-copy strong { font-size: clamp(1.15rem, 1.44vw, 1.65rem); letter-spacing: .14em; font-weight: 500; transition: color .25s }
 .work-copy small { display: block; font-size: .88rem; color: var(--muted); letter-spacing: .11em; padding-top: 8px }
+.work-copy > span { min-width: 0; overflow-wrap: anywhere }
+.work-artist,.viewer-artist { display: block; color: var(--gold); font-size: .88rem; letter-spacing: .1em; margin-top: 3px }
+.viewer-artist { margin: 0 0 6px; overflow-wrap: anywhere }
 .work-copy .icon { color: #b29d7c; width: 19px; height: 19px; margin-right: 2px; transition: transform .3s }
 .piece:hover .icon { transform: scale(1.14) }
 .piece:hover strong { color: var(--gold) }
@@ -139,14 +139,25 @@ button:focus-visible,a:focus-visible { outline: 2px solid #e6c27f; outline-offse
 .gallery-row { display: flex; gap: var(--gap); width: 100% }
 .gallery-row .work-copy strong { font-size: clamp(1.12rem, 1.31vw, 1.53rem) }
 
-/* 之墨 */
-.artist { background: #191712; display: flex; align-items: center; justify-content: center; gap: min(8vw,154px); padding-inline: var(--edge); padding-block: clamp(52px,5.7vw,106px) }
-.artist-visual { position: relative; width: 42%; flex-shrink: 0 }
-.artist-visual::before { content: ""; position: absolute; inset: 14px -14px -14px 14px; border: 1px solid #d7b57d75 }
-.artist-visual img { position: relative; width: 100%; height: auto }
-.artist-text { max-width: 34em }
-.artist-text h1 { display: flex; align-items: center; gap: .33em; margin-block: 22px 30px; font-size: clamp(2.7rem, 4.2vw, 5rem) }
-.artist-text h1 span { font-size: .35em; line-height: 1.35; letter-spacing: .13em; writing-mode: vertical-rl; color: #e5cfad }
+/* 纹身师。尚未提供肖像时以艺名排字。 */
+.artist-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(26px, 2.8vw, 58px); align-items: start }
+.artist-card { min-width: 0; overflow-wrap: anywhere }
+.artist-visual { position: relative; isolation: isolate; aspect-ratio: 1; background: var(--surface) }
+.artist-visual img { width: 100%; height: 100%; object-fit: cover }
+.artist-visual::after { content: ""; position: absolute; inset: 9px; border: 1px solid var(--line); pointer-events: none }
+.monogram { display: grid; place-items: center; color: #dbc39c; background: radial-gradient(ellipse at 42% 38%, #30291f, #191612 78%); container-type: inline-size }
+.monogram::before { content: ""; position: absolute; width: 52%; aspect-ratio: 1; border-radius: 50%; border: 1px solid #d6b68255 }
+.monogram span { font: 400 19cqw/1 "STKaiti","Kaiti SC","KaiTi",var(--serif) }
+#artist-uu .monogram span { font: 400 16cqw/1 var(--latin); letter-spacing: .05em }
+.artist-name { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-block: 22px 14px }
+.artist-name h2 { font-size: clamp(1.65rem,2.1vw,2.45rem); letter-spacing: .15em; line-height: 1.4 }
+.artist-works { display: inline-flex; gap: .65em; color: var(--gold); letter-spacing: .08em; font-size: .92rem; padding-block: 8px }
+.artist-works:hover { color: var(--ivory) }
+.artist-text .prose,.profile-placeholder { font: .94rem/1.95 var(--sans); letter-spacing: .035em; color: #c4bbac }
+.profile-placeholder { color: var(--muted) }
+.artist-card:only-child { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0,42%) minmax(0,34em); align-items: center; gap: 7vw }
+.artist-filter { display: flex; flex-wrap: wrap; gap: 8px 1.8em; padding-top: 26px; letter-spacing: .09em; overflow-wrap: anywhere }
+.artist-filter a[aria-current],.artist-filter a:hover { color: var(--gold) }
 .prose,.questions p,.work-note { font-family: var(--sans); font-weight: 400; color: #c4bbac; line-height: 2.02; letter-spacing: .04em; font-size: 1rem }
 .prose p + p { margin-top: 1em }
 
@@ -198,7 +209,7 @@ dialog[open] { animation: rise .24s ease-out }
   .hero-copy { width: 46% }
   .hero-image { left: 31% }
   .prose { line-height: 1.85 }
-  .artist { gap: 7vw }
+  .artist-list { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 42px 5vw }
   .faq-layout { gap: 7% }
   .gallery-row .work-copy .icon { display: none }
 }
@@ -228,9 +239,6 @@ dialog[open] { animation: rise .24s ease-out }
   .gallery { gap: 36px 4vw }
   .gallery-row { display: contents }
   .piece { min-width: 32% }
-  .artist { gap: 6vw }
-  .artist-text h1 { margin-block: 14px 20px }
-  .artist-text h1 span { font-size: 1rem }
   .faq-layout { grid-template-columns: 33% minmax(0,1fr); gap: 6% }
 }
 @media (max-width: 700px) {
@@ -280,14 +288,16 @@ dialog[open] { animation: rise .24s ease-out }
   .work-copy strong,.gallery-row .work-copy strong { font-size: 1.05rem; letter-spacing: .08em }
   .work-copy small { font-size: .81rem; padding-top: 5px }
   .work-copy .icon,.gallery-row .work-copy .icon { display: block; width: 16px; height: 16px }
-  .artist { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 42px; padding-block: 37px 54px }
-  .artist-visual { width: calc(100% - 11px) }
-  .artist-visual::before { inset: 10px -10px -10px 10px }
-  .artist-text h1 { font-size: 2.45rem; margin-block: 18px 24px }
+  .work-artist { font-size: .81rem; letter-spacing: .06em }
+  .artist-list { grid-template-columns: 1fr; gap: 30px }
+  .artist-card:only-child { display: block }
+  .artist-name { margin-block: 16px 8px }
+  .artist-card:has(.monogram):not(:only-child) { display: grid; align-items: center; grid-template-columns: 32% minmax(0,1fr); gap: 6vw; border-top: 1px solid var(--line); padding-top: 28px }
+  .artist-card:has(.monogram) .artist-name { margin-top: 0 }
+  .monogram::after { inset: 5px }
   .prose,.questions p { line-height: 1.9; letter-spacing: .02em }
   .faq-layout { display: flex; flex-direction: column; gap: 0 }
-  .faq-heading { display: contents }
-  .faq-heading img { order: 2; margin-top: 37px }
+  .faq-heading img { margin-top: 23px }
   .questions { margin-top: 34px }
   .questions article { padding-block: 23px 26px }
   .questions h2 { font-size: 1.12rem; letter-spacing: .03em }

@@ -13,10 +13,11 @@ const root = path.join(__dirname, '..');
 const mime = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
-  '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml'
+  '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml',
+  '.xml': 'application/xml; charset=utf-8', '.txt': 'text/plain; charset=utf-8'
 };
 const staticPaths = new Set(['/style.css', '/script.js', '/assets/favicon.png', '/assets/fan.png',
-  '/assets/wordmark.png', '/assets/leaf.svg', '/images/front.jpg']);
+  '/assets/wordmark.png', '/assets/leaf.svg', '/assets/brand/front.jpg', '/robots.txt', '/sitemap.xml']);
 
 async function readBytes(req, limit) {
   const sizeError = '请求内容过大，单张图片不能超过 20 MB。';
@@ -112,7 +113,8 @@ function createServer({ dataDir = process.env.STUDIO_DATA_DIR || path.join(root,
     const base = 'http://' + host;
     const url = new URL(req.url, base);
     check(url.origin === base, 403, '地址无效。');
-    const pathname = url.pathname;
+    // Older FAQ previews still refer to the original logo URL.
+    const pathname = url.pathname === '/images/front.jpg' ? '/assets/brand/front.jpg' : url.pathname;
     const readOnly = req.method === 'GET' || req.method === 'HEAD';
     if (!readOnly) check(req.headers.origin === base, 403, '仅允许来自本机工作台的修改。');
     if (pathname.startsWith('/api/')) {
@@ -128,7 +130,7 @@ function createServer({ dataDir = process.env.STUDIO_DATA_DIR || path.join(root,
       file = path.join(__dirname, 'ui', path.basename(pathname));
     } else if (staticPaths.has(pathname)) {
       file = path.join(root, pathname);
-    } else if (/^\/(images|assets\/previews|media\/[\da-f-]{36})\/[\w-]+\.(jpeg|jpg|webp|png)$/i.test(pathname)) {
+    } else if (/^\/(images\/[\w-]+(?:\/photos|\/designs)?|assets\/previews|media\/[\da-f-]{36})\/[\w-]+\.(jpeg|jpg|webp|png)$/i.test(pathname)) {
       check(mayRead(store.data, auth.current(req), pathname), 404, '图片不存在。');
       file = path.join(pathname.startsWith('/media/') ? dataDir : root, pathname);
     } else {

@@ -35,7 +35,7 @@ async function previews(path) {
 }
 
 async function generate() {
-  // Process only linked artwork. Other files in images/ include the studio branding.
+  // Process only linked artwork, leaving portraits and empty artist folders alone.
   for (const page of pages) {
     const html = source(page).toString();
     let updated = '', offset = 0, count = 0;

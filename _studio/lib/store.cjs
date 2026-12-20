@@ -15,6 +15,26 @@ function check(condition, status, message) {
   if (!condition) throw new InputError(status, message);
 }
 
+// Keep existing profiles, including inactive accounts and artist-edited content.
+// Only the paths of the original flat image collection need to move.
+function migrateProfiles(data, { artists, works }) {
+  for (const artist of artists) {
+    const saved = data.artists.find(a => a.id === artist.id);
+    if (saved) {
+      if (saved.avatar === '/images/768.jpg') saved.avatar = artist.avatar;
+    } else if (!data.artists.some(a => a.name.toLowerCase() === artist.name.toLowerCase())) {
+      data.artists.push(artist);
+    }
+  }
+  const paths = new Map(works.map(work => [work.id, work.image]));
+  for (const work of data.works) {
+    if (paths.has(work.id) && /^\/images\/[^/]+\.jpeg$/i.test(work.image)) {
+      work.image = paths.get(work.id);
+    }
+  }
+  data.version = 2;
+}
+
 // A single, loopback-only process owns this file. Never store uploaded bytes or
 // password hashes on the public profile returned to the browser.
 function openStore(directory, seed) {
@@ -23,12 +43,14 @@ function openStore(directory, seed) {
   let data;
   if (fs.existsSync(file)) {
     data = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (data.version !== 1 || !data.artists?.length || !data.passwords || !Array.isArray(data.works)) {
+    if (![1, 2].includes(data.version) || !data.artists?.length || !data.passwords || !Array.isArray(data.works)) {
       throw new Error('本地工作室数据格式不正确，已停止加载。');
     }
+    // The next successful edit persists the migration atomically with the edit.
+    if (data.version === 1) migrateProfiles(data, seed());
   } else {
-    const { artist, works } = seed();
-    data = { version: 1, artists: [{ ...artist, role: 'admin', active: true }], works, passwords: {} };
+    const { artists, works } = seed();
+    data = { version: 2, artists, works, passwords: {} };
   }
 
   return {

@@ -110,17 +110,29 @@ function createAuth(store) {
   async function addArtist(req, input) {
     check(requireUser(req).role === 'admin', 403, '仅管理员可创建账号。');
     const email = emailOf(input.email);
-    const name = text(input.name, 50);
-    check(name, 400, '请填写纹身师姓名。');
+    const bind = input.artistId !== undefined;
+    const name = bind ? '' : text(input.name, 50);
+    check(bind || name, 400, '请填写纹身师姓名。');
     const hash = await hashPassword(input.password);
-    check(requireUser(req).role === 'admin', 403, '仅管理员可创建账号。');
+    const admin = requireUser(req);
+    check(admin.role === 'admin', 403, '仅管理员可创建账号。');
     return store.update(data => {
       check(!data.artists.some(a => a.email === email), 409, '这个邮箱已在使用。');
-      const artist = {
-        id: randomUUID(), role: 'artist', active: true, email, name, englishName: '', bio: '',
-        city: '', specialty: '', instagram: '', xiaohongshu: '', available: true, avatar: ''
-      };
-      data.artists.push(artist);
+      let artist;
+      if (bind) {
+        artist = artistFor(data, admin, input.artistId);
+        check(artist.role === 'artist' && artist.active && !artist.email && !data.passwords[artist.id],
+          409, '只能为已启用且尚未绑定账号的纹身师开通登录。');
+      } else {
+        check(!data.artists.some(a => a.name.toLowerCase() === name.toLowerCase()),
+          409, '该艺名已有档案，请在纹身师管理中查看或开通登录。');
+        artist = {
+          id: randomUUID(), role: 'artist', active: true, name, englishName: '', bio: '',
+          city: '', specialty: '', instagram: '', xiaohongshu: '', available: true, avatar: ''
+        };
+        data.artists.push(artist);
+      }
+      artist.email = email;
       data.passwords[artist.id] = hash;
       return { artist };
     });

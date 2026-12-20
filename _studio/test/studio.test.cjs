@@ -90,10 +90,41 @@ test('访客可从工作室介绍查看预约须知和设计稿', async t => {
   assert.match(home, /href="#about"/);
   assert.match(home, /id="about"[\s\S]*关于我们[\s\S]*西安[\s\S]*洛杉矶[\s\S]*小红书[\s\S]*玄古道印/);
   assert.match(home, /href="\.\/faq\.html">预约前/);
-  assert.match(await visit('/faq.html'), /src="\.\/images\/front\.jpg"/);
-  assert.ok(Buffer.isBuffer(await visit('/images/front.jpg')));
+  const faq = await visit('/faq.html');
+  assert.match(faq, /src="\.\/assets\/brand\/front\.jpg"/);
+  assert.match(faq, /告诉我们/);
+  assert.match(faq, /和我们沟通构图后/);
+  assert.doesNotMatch(faq, /之墨/);
+  const brand = await visit('/assets/brand/front.jpg');
+  assert.equal(brand.readUInt16BE(0), 0xffd8);
+  assert.deepEqual(await visit('/images/front.jpg'), brand);
+  await visit('/assets/brand/logo.jpg', 'GET', null, [404]);
+  assert.match(await visit('/robots.txt'), /sitemap\.xml/);
+  assert.match(await visit('/sitemap.xml'), /faq\.html/);
   assert.match(await visit('/designs.html'), /<h1 id="designs-title">设计稿<\/h1>/);
   assert.match(await visit('/portfolio.html'), /<h2 id="designs-title">设计稿<\/h2>/);
+});
+
+test('四位纹身师均可访问，作品的公开署名、作者链接和归档路径一致', async t => {
+  const { client } = await fixture(t);
+  const visit = client();
+  for (const [id, name] of Object.entries({ zhimo: '之墨', uu: 'UU', muheng: '目恒', yuqi: '与栖' })) {
+    const profile = await visit('/artist.html?artist=' + id);
+    assert.ok(profile.includes('<h2>' + name + '</h2>'));
+    assert.equal(profile.match(/class="artist-card"/g).length, 1);
+    assert.equal(profile.includes('个人简介待补充'), id !== 'zhimo');
+  }
+  for (const [path, count] of [['photos', 4], ['designs', 10], ['portfolio', 14]]) {
+    const html = await visit('/' + path + '.html?artist=zhimo');
+    const links = [...html.matchAll(/<a class="piece" href="(\/images\/zhimo\/(?:photos|designs)\/[^"]+)"/g)];
+    assert.equal(links.length, count);
+    assert.equal(html.match(/<span class="work-artist">纹身师 · 之墨<\/span>/g).length, count);
+    assert.equal(html.match(/"@id":"https:\/\/ma-tattoo\.com\/artist\.html#artist-zhimo"/g).length, count);
+    if (path === 'portfolio') for (const [, image] of links) assert.ok(Buffer.isBuffer(await visit(image)));
+  }
+  await visit('/images/zhimo/photos/draft.jpeg', 'GET', null, [404]);
+  const empty = await visit('/portfolio.html?artist=uu');
+  assert.ok(empty.includes('暂无公开作品') && !empty.includes('银杏知秋'));
 });
 
 test('首次绑定只允许一次，登录、修改密码和个人资料在重启后仍有效', async t => {
@@ -143,8 +174,7 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
   await artist('/api/artists/' + profile.id, 'PATCH', { role: 'admin' }, [403]);
   await artist('/api/artists', 'POST', { ...member, email: 'other@example.test' }, [403, 404]);
 
-  const file = (await readdir(join(root, 'images'))).find(f => f.endsWith('.jpeg'));
-  const { work } = await artist('/api/works', 'POST', await photo('images/' + file, 'image/jpeg'));
+  const { work } = await artist('/api/works', 'POST', await photo('images/zhimo/photos/hua-jian.jpeg', 'image/jpeg'));
   const path = '/api/works/' + work.id;
   assert.equal(work.artistId, profile.id);
   assert.equal(work.status, 'draft');
@@ -163,6 +193,7 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
   for (const page of ['/photos.html', '/portfolio.html', '/portfolio.html?artist=' + profile.id]) {
     const html = await guest(page);
     assert.ok(html.includes(fields.title) && html.includes('墨线穿过&lt;枝叶&gt;。'));
+    assert.match(html, /<span class="work-artist">纹身师 · 山岚<\/span>/);
   }
   assert.ok(!(await guest('/designs.html')).includes(fields.title));
   assert.ok(!(await guest('/portfolio.html?artist=' + user.id)).includes(fields.title));
@@ -181,7 +212,7 @@ test('PNG 和 WebP 可生成缩略图，伪装成图片的文本被拒绝', asyn
   const { client } = await fixture(t);
   const admin = client();
   const { user } = await admin('/api/setup', 'POST', owner);
-  const avatar = new Blob([await readFile(join(root, 'images/768.jpg'))], { type: 'image/jpeg' });
+  const avatar = new Blob([await readFile(join(root, 'images/zhimo/portrait.jpg'))], { type: 'image/jpeg' });
   const saved = await admin('/api/artists/' + user.id + '/avatar', 'POST', avatar);
   assert.ok(Buffer.isBuffer(await client()(saved.artist.avatar)));
   const webp = (await readdir(join(root, 'assets/previews'))).find(f => f.endsWith('-640.webp'));

@@ -4,7 +4,8 @@
   "scripts": {
     "dev": "node _studio/server.cjs",
     "test": "node --test _studio/test/*.test.cjs",
-    "thumbnails": "node scripts/thumbnails.cjs"
+    "thumbnails": "node scripts/thumbnails.cjs",
+    "metadata": "node scripts/metadata.cjs"
   },
   "devDependencies": {
     "sharp": "0.35.6"

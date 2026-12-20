@@ -115,9 +115,11 @@ function setupGallery(viewer) {
     const category = $('h1, h2', piece.closest('section')).textContent;
     const preview = $('img', piece);
     const note = preview.alt;
-    loadOriginal(piece, preview, title + '，' + note);
+    const author = $('.work-artist', piece).textContent;
+    loadOriginal(piece, preview, [title, author, note].join('，'));
     $('.work-index').textContent = category + '　' + (workIndex + 1) + ' / ' + works.length;
     $('#photo-title').textContent = title;
+    $('.viewer-artist', viewer).textContent = author;
     $('.work-note').textContent = note;
   }
   works.forEach((piece, index) => {

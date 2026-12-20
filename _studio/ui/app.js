@@ -74,7 +74,7 @@ function cards(items) {
       ${work.featured? `<span class="featured" title="精选">${icon('star')}</span>`:''}
     </span>
     <span class="card-line"><strong>${esc(work.title || '未命名作品')}</strong>${icon('design')}</span>
-    <span class="meta">${esc([work.placement,work.theme,isAdmin() && studio.artists.length>1 && person(work.artistId)?.name].filter(Boolean).join(' · ') || types[work.kind])}</span>
+    <span class="meta">${esc([work.placement,work.theme,person(work.artistId)?.name].filter(Boolean).join(' · ') || types[work.kind])}</span>
   </button>`).join('')}</div>`;
 }
 
@@ -160,22 +160,25 @@ function peoplePage() {
   return `${heading('纹身师管理',`<button class="primary" data-invite>${icon('plus')}添加纹身师</button>`)}
     <div class="people">${studio.artists.map(a=>`<article>
       ${avatar(a)}
-      <div class="person"><strong>${esc(a.name)}</strong><small>${esc(a.email)}</small></div>
-      <span class="meta">${a.role === 'admin' ? '管理员' : '纹身师'} · ${a.active ? '正常' : '已停用'}</span>
+      <div class="person"><strong>${esc(a.name)}</strong><small>${esc(a.email || '尚未开通登录')}</small></div>
+      <span class="meta">${a.role === 'admin' ? '管理员' : '纹身师'} · ${a.active ? '已启用' : '已停用'}</span>
       <div class="actions"><button class="subtle" data-edit="${esc(a.id)}">编辑资料</button>
+      ${a.active && !a.email && a.role === 'artist' ? `<button class="subtle" data-invite="${esc(a.id)}">开通登录</button>` : ''}
       ${a.role!=='admin'?`<button class="subtle" data-toggle="${esc(a.id)}">${a.active?'停用':'启用'}</button>`:''}</div>
     </article>`).join('')}</div>`;
 }
-function newPerson() {
-  showPanel(`<form class="compact"><div class="row"><h2 id="panel-title">添加纹身师</h2>${closeButton}</div>
-    ${field('艺名','name','','required maxlength="40"')}
+function newPerson(profile) {
+  const action = profile ? '开通登录' : '添加纹身师';
+  showPanel(`<form class="compact"><div class="row"><h2 id="panel-title">${action}</h2>${closeButton}</div>
+    ${field('艺名','name',profile?.name,profile ? 'disabled' : 'required maxlength="40"')}
     ${field('登录邮箱','email','','required type="email" autocomplete="off"')}
     ${secret('初始密码','password',true)}
     <p class="hint">本地账号不会发送邮件。首次登录后可在账号设置中修改密码。</p>
-    ${feedback}<button class="primary full">创建账号</button></form>`);
+    ${feedback}<button class="primary full">${profile ? action : '创建账号'}</button></form>`);
   formAction($('form',panel),async data=>{
+    if (profile) data.set('artistId', profile.id);
     await api('artists','POST',Object.fromEntries(data)); panel.close();
-    await refresh(); notify('已添加纹身师');
+    await refresh(); notify(profile ? '登录已开通' : '已添加纹身师');
   });
 }
 function settings() {
@@ -240,7 +243,7 @@ app.addEventListener('click',async event=>{
     }
     if ('logout' in d) {await api('logout','POST'); location.reload();}
     if (d.work || 'upload' in d) editWork(studio,studio.works.find(w=>w.id === d.work),refresh);
-    if ('invite' in d) newPerson();
+    if ('invite' in d) newPerson(person(d.invite));
     if (d.toggle) {
       const a = person(d.toggle);
       if (a.active && !confirm('停用「'+a.name+'」后，对方无法登录，个人资料和作品将从本地网站隐藏。继续吗？')) return;
