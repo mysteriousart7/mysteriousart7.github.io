@@ -8,6 +8,79 @@ const { renderPage } = require('../render.cjs');
 
 const page = name => readFileSync(join(__dirname, '../..', name + '.html'), 'utf8');
 const cards = html => [...html.matchAll(/<a class="piece" [\s\S]*?<\/a>/g)].map(match => match[0]);
+const mockups = [
+  {title:'墨鹿流金', file:'mo-lu-liu-jin', id:'seed-6DC515BA'},
+  {title:'花间', file:'hua-jian', id:'seed-EF62D09B'},
+  {title:'观照', file:'guan-zhao', id:'seed-AF8412B2'}
+];
+
+test('三件 AI 上身效果图只在设计稿和全部作品的设计稿区展示，不进入实拍或首页', () => {
+  const {render, seed} = require('../public.cjs');
+  const catalog = seed();
+  for (const html of [page('index'), render('/', catalog), page('photos'), render('/photos.html', catalog)]) {
+    for (const {title, file} of mockups) {
+      assert.ok(!html.includes(title) && !html.includes(file), title);
+    }
+  }
+  for (const name of ['designs', 'portfolio']) {
+    for (const html of [page(name), render('/' + name + '.html', catalog)]) {
+      const designs = html.match(/<section id="designs"[\s\S]*?<\/section>/)[0];
+      assert.equal(cards(html).filter(card => card.includes('class="work-mockup"')).length, mockups.length);
+      for (const {title, file, id} of mockups) {
+        const matches = cards(html).filter(card => card.includes('<strong>' + title + '</strong>'));
+        assert.equal(matches.length, 1, name + ' ' + title);
+        assert.ok(designs.includes(matches[0]));
+        assert.ok(matches[0].includes('data-work-id="' + id + '"'));
+        assert.ok(matches[0].includes('/images/zhimo/designs/' + file + '.jpeg"'));
+        assert.match(matches[0], /<img [^>]*alt="[^"]*AI 上身效果图/);
+        assert.match(matches[0], /aria-label="[^"]*AI 上身效果图/);
+        assert.match(matches[0], /class="work-mockup"[^>]*>AI 上身效果图<\/span>/);
+      }
+    }
+  }
+});
+
+test('旧目录按作品 ID 和旧实拍路径迁移三件设计稿，保留编辑和自行上传的图片', () => {
+  const {refreshStaticPreviews} = require('../../scripts/page-data.cjs');
+  const {works} = require('../public.cjs').seed();
+  const saved = mockups.map(({id, file}) => ({
+    id, artistId:'zhimo', kind:'photo', image:'/images/zhimo/photos/' + file + '.jpeg',
+    thumb:'/assets/previews/old.webp', srcset:'old.webp 320w', description:'旧简介',
+    title:'修改过的标题', date:'2025-03-16', status:'draft'
+  }));
+  const untouched = [
+    {...saved[0], image:'/media/new/full.jpg', thumb:'/media/new/thumb.webp'},
+    {...saved[1], id:'other'}
+  ];
+  const rows = structuredClone([...saved, ...untouched]);
+  refreshStaticPreviews(rows, works);
+  for (const [index, original] of saved.entries()) {
+    const source = works.find(w => w.id === original.id);
+    const row = rows[index];
+    assert.equal(row.kind, 'design');
+    assert.equal(row.image, source.image);
+    assert.equal(row.thumb, source.thumb);
+    assert.equal(row.srcset, '');
+    assert.match(row.description, /旧简介.*AI 上身效果图/);
+    assert.equal(row.title, original.title);
+    assert.equal(row.date, original.date);
+    assert.equal(row.status, original.status);
+  }
+  assert.deepEqual(rows.slice(saved.length), untouched);
+});
+
+test('首页兼容旧封面清单，跳过已移入设计稿的三件作品，仍拒绝未知静态封面', () => {
+  const normalize = require('../../scripts/cover-catalog.cjs');
+  const endpoint = 'https://test.example/covers';
+  const local = JSON.parse(page('index').match(/id="home-photos">(.*?)<\/script>/s)[1]);
+  const old = mockups.map(({id, file, title}) => ({
+    id, title, artist:'之墨', description:'旧简介', image:'/images/zhimo/photos/' + file + '.jpeg'
+  }));
+  const photo = {...local[0], image:'/images/zhimo/photos/yin-xing-zhi-qiu.jpeg'};
+  assert.deepEqual(normalize([...old, photo], local, endpoint), local);
+  assert.throws(() => normalize([{...old[0], id:'other'}], local, endpoint));
+  assert.throws(() => normalize([{...old[0], image:'/images/zhimo/photos/unknown.jpeg'}], local, endpoint));
+});
 
 test('缓存中的旧目录只更新相同原图的静态预览，后台更换的图片不受影响', () => {
   const {refreshStaticPreviews, portraitForSite} = require('../../scripts/page-data.cjs');
@@ -89,14 +162,14 @@ test('发布快照含稳定缩略图，原图只作为链接，按艺名筛选�
   const thumb = base + 'work/sample/thumb' + version;
   const portrait = base + 'artist/yuqi/avatar' + version;
   catalog.artists.find(a => a.id === 'yuqi').avatar = portrait;
-  catalog.works.unshift({...catalog.works[0], id:'sample',artistId:'yuqi',title:'朱鱼入澜',
+  catalog.works.unshift({...catalog.works.find(w => w.kind === 'photo'), id:'sample',artistId:'yuqi',title:'朱鱼入澜',
     date:'2026-07-06',image,thumb,srcset:''});
   const html = render('/photos.html',catalog);
   assert.match(html, /<strong>朱鱼入澜<\/strong><span class="work-artist">与栖<\/span>/);
   assert.ok(html.includes('href="' + image + '"') && !html.includes('src="' + image + '"'));
   assert.ok(html.includes('src="' + thumb + '"'));
   assert.ok(render('/artist.html',catalog).includes('src="' + portrait + '"'));
-  assert.equal(cards(html).length,5);
+  assert.equal(cards(html).length,2);
   const filtered = render('/portfolio.html',catalog,new URLSearchParams('artist=yuqi'));
   assert.equal(cards(filtered).length,1);
   assert.ok(filtered.includes('datetime="2026-07-06"'));

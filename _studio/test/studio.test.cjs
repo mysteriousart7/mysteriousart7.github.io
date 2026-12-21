@@ -124,7 +124,7 @@ test('四位纹身师均可访问，作品的公开署名、作者链接和归�
     assert.equal(profile.match(/class="artist-card"/g).length, 1);
     assert.ok(!profile.includes('个人简介待补充'));
   }
-  for (const [path, count] of [['photos', 4], ['designs', 10], ['portfolio', 14]]) {
+  for (const [path, count] of [['photos', 1], ['designs', 13], ['portfolio', 14]]) {
     const html = await visit('/' + path + '.html?artist=zhimo');
     const links = [...html.matchAll(/<a class="piece" href="(\/images\/zhimo\/(?:photos|designs)\/[^"]+)"/g)];
     assert.equal(links.length, count);
@@ -185,7 +185,7 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
   await artist('/api/artists/' + profile.id, 'PATCH', { role: 'admin' }, [403]);
   await artist('/api/artists', 'POST', { ...member, username: 'other' }, [403, 404]);
 
-  const { work } = await artist('/api/works', 'POST', await photo('images/zhimo/photos/hua-jian.jpeg', 'image/jpeg'));
+  const { work } = await artist('/api/works', 'POST', await photo('images/zhimo/designs/hua-jian.jpeg', 'image/jpeg'));
   const path = '/api/works/' + work.id;
   assert.equal(work.artistId, profile.id);
   assert.equal(work.status, 'draft');

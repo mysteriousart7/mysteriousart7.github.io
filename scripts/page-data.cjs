@@ -1,5 +1,7 @@
 'use strict';
 
+const { isPlacementMockup } = require('./placement-mockups.cjs');
+
 const origin = 'https://ma-tattoo.com';
 const cover = origin + '/assets/brand/front.jpg';
 const studio = { '@id': origin + '/#studio' };
@@ -51,7 +53,16 @@ function refreshStaticPreviews(works, originals) {
   const byId = new Map(originals.map(w => [w.id, w]));
   for (const work of works) {
     const source = byId.get(work.id);
-    if (!source?.thumb || !source.image?.startsWith('/images/') || source.image !== work.image) continue;
+    if (!source?.thumb || !source.image?.startsWith('/images/')) continue;
+    if (isPlacementMockup(source) && isPlacementMockup(work, 'photos')) {
+      work.kind = 'design';
+      work.image = source.image;
+      const description = String(work.description || '').trim();
+      if (!description.includes('AI 上身效果图')) {
+        work.description = description + (description && !/[。！？]$/.test(description) ? '。' : '') + 'AI 上身效果图。';
+      }
+    }
+    if (source.image !== work.image) continue;
     work.thumb = source.thumb;
     work.srcset = source.srcset || '';
   }

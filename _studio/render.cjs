@@ -2,6 +2,7 @@
 
 const { withMetadata, withCovers, coverPhoto, safeImage, text, portraitForSite } = require('../scripts/page-data.cjs');
 const { formatRate } = require('../scripts/rates.cjs');
+const { isPlacementMockup } = require('../scripts/placement-mockups.cjs');
 const imagePath = path => safeImage(path) ? text(path) : '';
 
 const workDate = work => typeof work.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(work.date) ? work.date : '';
@@ -14,7 +15,8 @@ function card(work, index, author) {
   const name = text(author);
   const date = workDate(work);
   const stamp = date ? `<time datetime="${date}">${date.replaceAll('-', '.')}</time>` : '';
-  const label = [`查看《${title}》原图`, '纹身师' + name, caption, date].filter(Boolean).join('，');
+  const mockup = isPlacementMockup(work) ? 'AI 上身效果图' : '';
+  const label = [`查看《${title}》原图`, mockup, '纹身师' + name, caption, date].filter(Boolean).join('，');
   const srcset = (work.srcset || '').split(',').map(part => {
     const [url, size] = part.trim().split(/\s+/);
     return imagePath(url) && /^\d+w$/.test(size) ? imagePath(url) + ' ' + size : '';
@@ -24,6 +26,7 @@ function card(work, index, author) {
     <span class="thumb"><img src="${imagePath(work.thumb) || imagePath(work.image)}"${srcset ? ' srcset="' + srcset + '" sizes="(max-width: 900px) 43vw, min(21vw, 400px)"' : ''}
       width="${Number(width)}" height="${Number(height)}" loading="${lazy ? 'lazy' : 'eager'}"
       decoding="async" alt="${text(work.description)}">
+      ${mockup ? '<span class="work-mockup" aria-hidden="true">' + mockup + '</span>' : ''}
       <svg class="icon" aria-hidden="true"><use href="#icon-view"/></svg></span>
     <span class="work-copy">
       <span class="work-heading"><strong>${title}</strong><span class="work-artist">${name}</span></span>

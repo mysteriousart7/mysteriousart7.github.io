@@ -15,6 +15,7 @@ test('首页公开登录入口，静态和动态页面的封面都取自实拍',
   assert.deepEqual(initial.artists.filter(a => a.role === 'admin').map(a => a.id), ['yuqi']);
   assert.ok(initial.artists.every(a => a.username === '' && !('email' in a)));
   const photos = initial.works.filter(w => w.kind === 'photo');
+  assert.deepEqual(photos.map(w => w.title), ['银杏知秋']);
   for (const html of [source('index.html'), render('/', initial)]) {
     assert.match(html, /<a class="artist-login" href="\/admin\/">[\s\S]*?纹身师登录\s*<\/a>/);
     assert.doesNotMatch(html, /rel="preload"[^>]+as="image"/);
@@ -32,7 +33,7 @@ test('首页公开登录入口，静态和动态页面的封面都取自实拍',
 
 test('首页只选之墨的已发布实拍，其他纹身师、停用、草稿、设计稿不出现在清单或备用图', () => {
   const { artists, works } = seed();
-  const first = works[0];
+  const first = works.find(w => w.kind === 'photo');
   const published = { ...first, title: '梅</script><img>', artistId: 'zhimo', image: '/media/1/photo.jpg',
     cover: '/media/1/cover.webp', coverSmall: '/media/1/cover-small.webp' };
   artists.find(a => a.id === first.artistId).active = false;
@@ -80,8 +81,10 @@ function refresh(photos, sessionStorage, {mobile = false, loading = false, fetch
 test('刷新避开上一幅，封面加载失败时自动更换，预载、图像说明与署名保持一致', () => {
   let saved;
   const storage = { getItem: () => saved, setItem(_, value) { saved = value; } };
-  const photos = pool(source('index.html')).slice(0, 2);
-  photos[1].artist = 'UU';
+  const photos = [
+    {id:'one', title:'山', artist:'之墨', description:'青山', image:'/one.webp', small:'/one.webp'},
+    {id:'two', title:'水', artist:'UU', description:'流水', image:'/two.webp', small:'/two.webp'}
+  ];
   const check = ({ view, title, artist }, photo) => {
     assert.equal(view.image.fetchPriority, 'high');
     assert.equal(view.image.src, photo.image);
