@@ -9,59 +9,6 @@ function whenCatalogReady(start) {
   else start();
 }
 
-// 兼容改版前分享的首页链接。新导航直接链接到独立的 HTML 文件。
-if (document.body.classList.contains('home-page')) {
-  const oldLinks = new Map([
-    ['#works', 'photos.html'], ['#designs', 'designs.html'],
-    ['#artist', 'artist.html'], ['#qa', 'faq.html'], ['#booking', 'faq.html']
-  ]);
-  const target = oldLinks.get(location.hash);
-  if (target) location.replace('./' + target);
-  else {
-    $('.hero-caption').hidden = true;
-    whenCatalogReady(showCover);
-  }
-}
-
-function showCover() {
-  const photos = JSON.parse($('#home-photos').textContent);
-  if (!photos.length) return;
-  const frame = $('.hero-image');
-  const caption = $('.hero-caption');
-  const [title, artist] = $$('b', caption);
-  const key = 'ma-tattoo:last-cover';
-  const path = photo => photo.image.split(/[?#]/, 1)[0];
-  let last;
-  try { last = sessionStorage.getItem(key); } catch { /* Storage is optional. */ }
-  const preload = document.createElement('link');
-  preload.rel = 'preload';
-  preload.as = 'image';
-  preload.fetchPriority = 'high';
-  const image = new Image();
-  image.fetchPriority = 'high';
-  frame.append(image);
-
-  function choose() {
-    const others = photos.filter(photo => path(photo) !== last);
-    const pool = others.length ? others : photos;
-    const photo = pool[Math.floor(Math.random() * pool.length)];
-    photos.splice(photos.indexOf(photo), 1);
-    try { sessionStorage.setItem(key, path(photo)); } catch { /* e.g. private browsing */ }
-    preload.href = photo.image;
-    document.head.append(preload);
-    title.textContent = photo.title;
-    artist.textContent = photo.artist;
-    caption.hidden = false;
-    image.alt = photo.artist + '的纹身实拍《' + photo.title + '》，' + photo.description;
-    image.src = photo.image;
-  }
-  image.onerror = () => {
-    if (photos.length) return choose();
-    frame.hidden = caption.hidden = true;
-  };
-  choose();
-}
-
 const header = $('.masthead');
 const menu = $('.menu-button');
 const compactNav = window.matchMedia('(max-width: 900px)');
