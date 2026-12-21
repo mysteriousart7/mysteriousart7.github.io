@@ -81,7 +81,7 @@ function editWork(data, user, id, fields) {
   }
   if (existing?.status === 'trash') check(['draft', 'trash'].includes(work.status), 400, '请先将作品恢复为草稿。');
   if (work.status === 'published') {
-    check(work.title && work.description && work.placement, 400, '发布前请填写名称、简介和部位。');
+    check(work.title?.trim(), 400, '发布前请填写作品名称。');
   }
   work.updatedAt = now;
   return work;

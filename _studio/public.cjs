@@ -30,7 +30,7 @@ function seed() {
     if (!id || workIds.has(id) || !artists.some(a => a.id === artistId)) throw Error('Invalid artwork: ' + image);
     workIds.add(id);
     const title = card.match(/<strong>([^<]+)<\/strong>/)[1];
-    const placement = card.match(/<small>(.*?)<\/small>/)[1];
+    const placement = card.match(/<small>(.*?)<\/small>/)?.[1] || '';
     const date = card.match(/<time datetime="(\d{4}-\d{2}-\d{2})"/)?.[1] || '';
     const [, thumb] = card.match(/<img src="\.([^"]+)"/);
     const [, width, height] = card.match(/width="(\d+)" height="(\d+)"/);

@@ -4,6 +4,7 @@ import { $, api, cloudMode, panel, escape as esc, icon, field, feedback, closeBu
 const placements = ['手臂','前臂','臂弯','花臂','肩部','后背','前胸','腰部','大腿','小腿','脚踝','手腕'];
 const MiB = 1024 * 1024;
 const maxItems = 9;
+const requiredMark = '<span class="required-mark" aria-hidden="true">*</span>';
 
 function today(date = new Date()) {
   return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
@@ -150,18 +151,18 @@ export function editWork(studio, existing, refresh) {
         </div>
         <label class="picker">
           <input type="file" accept="${accepted},video/mp4,video/webm,.mp4,.webm" aria-label="添加图片或视频" multiple>
-          <span class="prompt">${icon('upload')}<strong>添加图片或视频</strong>
+          <span class="prompt">${icon('upload')}<strong><span class="picker-label">添加图片或视频</span>${requiredMark}</strong>
             <small>可多选或拖入，第一项作为封面</small></span>
         </label>
         <p class="hint fine">支持 JPG、PNG、WebP、AVIF、HEIC 图片及 MP4、WebM 视频。每件作品最多 9 项，单个文件最多 20 MB，每次新增合计最多 22 MB。</p>
         <p class="hint fine video-note" hidden>视频将按原文件上传，可能包含声音和位置信息。请在上传前移除不想公开的内容。</p>
       </div>
       <div class="editor-fields grid">
-        ${!existing && studio.artists.length > 1 ? `<label class="field wide"><span>所属纹身师</span><select name="artistId">${options(owners,work.artistId)}</select></label>` : ''}
-        <fieldset class="wide"><legend>作品类型</legend><div class="choice">
-          ${Object.entries(types).map(([v,name])=>`<label><input type="radio" name="kind" value="${v}" ${v===work.kind?'checked':''}><span>${name}</span></label>`).join('')}
+        ${!existing && studio.artists.length > 1 ? `<label class="field wide"><span>所属纹身师${requiredMark}</span><select name="artistId" required>${options(owners,work.artistId)}</select></label>` : ''}
+        <fieldset class="wide"><legend>作品类型${requiredMark}</legend><div class="choice">
+          ${Object.entries(types).map(([v,name])=>`<label><input type="radio" name="kind" value="${v}" required ${v===work.kind?'checked':''}><span>${name}</span></label>`).join('')}
         </div></fieldset>
-        <label class="field wide"><span>作品名称</span><input name="title" maxlength="100" placeholder="为作品命名" value="${esc(work.title)}"></label>
+        <label class="field wide"><span>作品名称${requiredMark}</span><input name="title" required maxlength="100" placeholder="为作品命名" value="${esc(work.title)}"></label>
         <label class="field wide"><span>一句话简介</span><textarea rows="3" name="description" placeholder="简要描述画面与设计灵感" maxlength="500">${esc(work.description)}</textarea></label>
         ${choices('纹身部位','placement',work.placement,placements)}
         ${field('作品日期','date',work.date,'type="date"')}
@@ -178,11 +179,11 @@ export function editWork(studio, existing, refresh) {
     </div>
     ${feedback}
     <div class="modal-actions">
-      ${existing && work.status !== 'trash' ? `<button type="submit" value="trash" class="icon-btn delete" aria-label="移到回收站" title="移到回收站">${icon('trash')}</button>` : ''}
+      ${existing && work.status !== 'trash' ? `<button type="submit" formnovalidate value="trash" class="icon-btn delete" aria-label="移到回收站" title="移到回收站">${icon('trash')}</button>` : ''}
       <span class="saving" role="status" hidden></span>
       <div class="actions">
-        ${work.status === 'trash' ? '<button class="primary" value="draft">恢复到草稿</button>' :
-          `<button class="secondary" value="${published?'archived':'draft'}">${published?'下架作品':'存为草稿'}</button>
+        ${work.status === 'trash' ? '<button class="primary" formnovalidate value="draft">恢复到草稿</button>' :
+          `<button class="secondary" formnovalidate value="${published?'archived':'draft'}">${published?'下架作品':'存为草稿'}</button>
            <button class="primary" value="published">${published?'保存修改':'发布作品'}</button>`}
       </div>
     </div>
@@ -206,7 +207,9 @@ export function editWork(studio, existing, refresh) {
     stage.hidden = tools.hidden = !item;
     picker.hidden = input.disabled = full;
     picker.classList.toggle('append-media', !!item);
-    $('.prompt strong',picker).textContent = item ? '继续添加' : '添加图片或视频';
+    input.ariaRequired = String(!item);
+    $('.picker-label',picker).textContent = item ? '继续添加' : '添加图片或视频';
+    $('.required-mark',picker).hidden = !!item;
     $('.video-note',zone).hidden = !items.some(entry => entry.file && entry.type === 'video');
     $('video',stage)?.pause();
     stage.replaceChildren();
@@ -310,10 +313,9 @@ export function editWork(studio, existing, refresh) {
     }
     if (!status) return;
     if (status === 'archived' && !confirm('下架后，这件作品将从网站隐藏。确定下架吗？')) return;
-    if (status === 'published') {
-      const required = ['title','description','placement'];
-      const key = required.find(k=>!data.get(k).trim());
-      if (key) { form.elements[key].focus(); throw Error('发布前请填写名称、简介和部位。'); }
+    if (status === 'published' && !data.get('title').trim()) {
+      form.elements.title.focus();
+      throw Error('发布前请填写作品名称。');
     }
     const progress = $('.saving',form);
     progress.textContent = '正在准备文件…';

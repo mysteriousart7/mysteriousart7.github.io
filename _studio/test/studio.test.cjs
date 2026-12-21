@@ -208,6 +208,10 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
   }
   const fields = { title: '林中听风测试', description: '墨线穿过<枝叶>。', placement: '手臂' };
   await artist(path, 'PATCH', { status: 'published' }, [400, 422]);
+  await artist(path, 'PATCH', { status: 'published', title:'  ' }, [400, 422]);
+  const {work: minimal} = await artist(path, 'PATCH', { status: 'published', title: fields.title });
+  assert.equal(minimal.description, '');
+  assert.equal(minimal.placement, '');
   const { work: published } = await artist(path, 'PATCH', { ...fields, status: 'published' });
   assert.equal(published.consent, undefined);
   assert.equal(published.featured, undefined);
@@ -221,6 +225,10 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
   assert.ok(Buffer.isBuffer(await guest(work.image)));
   assert.ok(!(await guest('/')).includes(work.thumb));
   assert.ok(Buffer.isBuffer(await guest(work.thumb)));
+  const {work: cleared} = await artist(path, 'PATCH', { description: '', placement: ' ' });
+  assert.equal(cleared.status, 'published');
+  assert.equal(cleared.description, '');
+  assert.equal(cleared.placement, '');
   await artist(path, 'PATCH', { status: 'archived' });
   assert.ok(!(await guest('/portfolio.html')).includes(fields.title));
   await guest(work.thumb, 'GET', null, [401, 403, 404]);

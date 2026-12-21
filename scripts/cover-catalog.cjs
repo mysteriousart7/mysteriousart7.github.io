@@ -8,7 +8,7 @@ module.exports = function coverCatalog(rows, local, endpoint) {
   if (!Array.isArray(rows)) throw Error('封面列表格式有误。');
   const byId = new Map(local.map(photo => [photo.id, photo]));
   // An old response or session cache can still contain the former photo paths.
-  return rows.filter(row => !isPlacementMockup(row, 'photos')).map(({id, title, artist, description, image, small}) => {
+  return rows.filter(row => !isPlacementMockup(row, 'photos')).map(({id, title, artist, description = '', image, small}) => {
     if (!/^[\w-]{1,64}$/.test(id) || ![id, title, artist, description, image].every(s => typeof s === 'string')) {
       throw Error('封面资料不完整。');
     }

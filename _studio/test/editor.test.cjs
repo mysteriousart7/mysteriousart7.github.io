@@ -63,6 +63,20 @@ test('作品表单默认当地今天，编辑时保留原日期，图片与视�
   assert.doesNotMatch(editor,/lastModified/);
 });
 
+test('工作台只为发布必填项标星，存草稿可以不填名称', () => {
+  const {editWork,panel} = fixture();
+  const studio = {user:{id:'yuqi'}, artists:[{id:'yuqi',name:'与栖'},{id:'uu',name:'UU'}]};
+  editWork(studio);
+  const html = panel.innerHTML;
+  assert.equal((html.match(/class="required-mark"/g) || []).length, 4);
+  for (const name of ['所属纹身师','作品类型','作品名称','添加图片或视频']) {
+    assert.match(html, new RegExp(name + '(?:</span>)?<span class="required-mark" aria-hidden="true">\\*</span>'));
+  }
+  assert.match(html, /name="title" required/);
+  assert.match(html, /formnovalidate value="draft"/);
+  assert.doesNotMatch(html, /name="(?:description|placement|date)"[^>]*required/);
+});
+
 test('在同一作品中混排旧图、视频和新图，保留用户修改的日期，静态封面不超过 640 像素', async () => {
   const {selection,attachMedia,frames,released} = fixture();
   const originals = [{image:'old-a'},{image:'old-b'}];

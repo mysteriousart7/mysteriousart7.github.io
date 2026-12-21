@@ -137,7 +137,7 @@ export function editWork(old: Work | null, input: Fields, actor: Account) {
       new Date(date).toISOString().slice(0, 10) === date, 400, '完成日期无效。');
   }
   if (status === 'published') {
-    check(content.title && content.description && content.placement, 400, '发布前请填写名称、简介和部位。');
+    check(typeof content.title === 'string' && content.title.trim(), 400, '发布前请填写作品名称。');
   }
   content.updatedAt = now;
   return { artist_id, kind, status, content };

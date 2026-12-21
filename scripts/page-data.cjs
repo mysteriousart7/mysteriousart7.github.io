@@ -87,7 +87,7 @@ function portraitForSite(artist) {
 
 // The home page and gallery use the same preview. Keep old uploads readable.
 function coverPhoto(work, artist = work.artist) {
-  const { id, title, description, thumb } = work;
+  const { id, title, description = '', thumb } = work;
   if (work.image.startsWith('/images/') && thumb) return {id, title, artist, description, image:thumb, small:thumb};
   const preview = work.srcset?.split(',').pop().trim().split(/\s+/)[0];
   const image = work.cover || preview || work.thumb || work.image;
@@ -100,7 +100,7 @@ function withCovers(html, photos) {
   const cover = pool.find(photo => photo.image.startsWith('/assets/') || photo.image.startsWith('./assets/')) || pool[0];
   const json = JSON.stringify(pool).replaceAll('<', '\\u003c');
   const fallback = cover ? '<noscript><img src="' + text(cover.image) + '" alt="' +
-    text(cover.artist + '的纹身实拍《' + cover.title + '》，' + cover.description) + '" fetchpriority="high"></noscript>' : '';
+    text([cover.artist + '的纹身实拍《' + cover.title + '》', cover.description].filter(Boolean).join('，')) + '" fetchpriority="high"></noscript>' : '';
   return html
     .replace(/<div class="hero-image">[\s\S]*?<\/div>/, () =>
       '<div class="hero-image">\n        <script type="application/json" id="home-photos">' + json + '</script>\n        ' + fallback + '\n      </div>')
@@ -151,7 +151,7 @@ function artworks(html) {
     if (artistId) creator['@id'] = origin + '/artist.html#artist-' + artistId;
     const image = publicImage(path);
     const item = {
-      '@type': 'VisualArtwork', name: title, description,
+      '@type': 'VisualArtwork', name: title, ...(description && { description }),
       ...(date && { dateCreated: date }),
       ...(image && { '@id': image + '#artwork', image }),
       ...(placement && { keywords: [placement] }),

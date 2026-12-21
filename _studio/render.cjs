@@ -15,6 +15,7 @@ function card(work, index, author) {
   const name = text(author);
   const date = workDate(work);
   const stamp = date ? `<time datetime="${date}">${date.replaceAll('-', '.')}</time>` : '';
+  const details = (caption ? `<small>${caption}</small>` : '') + stamp;
   const mockup = isPlacementMockup(work) ? 'AI 上身效果图' : '';
   const media = (Array.isArray(work.media) ? work.media : [work]).slice(0, 9)
     .filter(m => safeImage(m.image) && safeImage(m.thumb))
@@ -38,7 +39,7 @@ function card(work, index, author) {
       <svg class="icon" aria-hidden="true"><use href="#icon-view"/></svg></span>
     <span class="work-copy">
       <span class="work-heading"><strong>${title}</strong><span class="work-artist">${name}</span></span>
-      <span class="work-details"><small>${caption}</small>${stamp}</span>
+      ${details ? `<span class="work-details">${details}</span>` : ''}
     </span>
   </a>`;
 }

@@ -78,6 +78,15 @@ function refresh(photos, sessionStorage, {mobile = false, loading = false, fetch
   return { view, title, artist, caption: elements['.hero-caption'] };
 }
 
+test('未填写简介时首页封面说明只保留署名和作品名称', () => {
+  const {artists, works} = seed();
+  const work = {...works.find(w => w.kind === 'photo'), description:'', placement:''};
+  const html = render('/',{artists,works:[work]});
+  const label = '之墨的纹身实拍《' + work.title + '》';
+  assert.ok(html.includes('alt="' + label + '"'));
+  assert.equal(refresh(pool(html), new Map()).view.image.alt, label);
+});
+
 test('刷新避开上一幅，封面加载失败时自动更换，预载、图像说明与署名保持一致', () => {
   let saved;
   const storage = { getItem: () => saved, setItem(_, value) { saved = value; } };

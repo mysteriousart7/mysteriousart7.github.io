@@ -72,11 +72,24 @@ Deno.test('发布实拍无需旧勾选项且不篡改历史记录，新作品默
   assert(!('consent' in fresh || 'featured' in fresh));
   assert(editWork(photo, { ...publish, consent: 'true' }, artist).content.consent === false);
   assert(editWork(null, { date: '2024-02-29' }, artist).content.date === '2024-02-29');
-  rejects(400, () => editWork(photo, { ...publish, placement: '' }, artist));
+  rejects(400, () => editWork(photo, { ...publish, title: '   ' }, artist));
   rejects(400, () => editWork(photo, { ...publish, date: '2025-02-29' }, artist));
   rejects(400, () => editWork({ ...photo, status: 'trash' }, publish, artist));
   assert(editWork(photo, publish, artist).status === 'published');
   assert(editWork(photo, { status: 'published', kind: 'design' }, artist).status === 'published');
+});
+
+Deno.test('实拍和设计稿只填作品名称即可发布，可清空旧简介与部位，草稿可无标题', () => {
+  for (const kind of ['photo', 'design']) {
+    const input = { kind, status: 'published', title: '风过竹林' };
+    const created = editWork(null, input, artist);
+    assert(created.content.description === '' && created.content.placement === '');
+    const updated = editWork(photo, { ...input, description: ' ', placement: '' }, artist);
+    assert(updated.content.description === '' && updated.content.placement === '');
+    assert(editWork(photo, { ...input, date: '' }, artist).content.placement === '手臂');
+    rejects(400, () => editWork(null, { ...input, title: '' }, artist));
+    assert(editWork(null, { kind, status: 'draft' }, artist).content.title === '');
+  }
 });
 
 Deno.test('用户名兼容内部登录标识，密码需确认一致', () => {

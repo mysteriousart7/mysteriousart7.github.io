@@ -29,7 +29,7 @@
   const image = new Image();
   image.fetchPriority = 'high';
   function describe() {
-    image.alt = selected ? selected.artist + '的纹身实拍《' + selected.title + '》，' + selected.description : '';
+    image.alt = selected ? [selected.artist + '的纹身实拍《' + selected.title + '》', selected.description].filter(Boolean).join('，') : '';
     if (!frame) return;
     frame.hidden = caption.hidden = !selected;
     if (!selected) return;

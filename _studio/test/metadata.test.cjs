@@ -77,6 +77,20 @@ test('问答与作品数据取自访客实际看到的内容', () => {
   }
 });
 
+test('作品无简介或部位时省略空字段，仍显示日期和署名', () => {
+  const {artists, works} = seed();
+  const work = {...works[0], description:'', placement:''};
+  const html = render('/portfolio.html',{artists,works:[work]});
+  const item = page(html).mainEntity.itemListElement[0].item;
+  assert.equal(item.name, work.title);
+  assert.equal(item.creator.name, '之墨');
+  assert.ok(!('keywords' in item || 'description' in item));
+  assert.match(html, /class="work-details"><time datetime="/);
+  assert.doesNotMatch(html, /<small><\/small>/);
+  work.date = '';
+  assert.doesNotMatch(render('/portfolio.html',{artists,works:[work]}),/class="work-details"/);
+});
+
 test('公开存储图支持作品、缩略图与肖像，临时签名地址不写进搜索信息', () => {
   const base = 'https://dpnehieoqdnxeaqdmrqp.supabase.co/storage/v1/object/';
   const photo = base + 'public/gallery/photo.jpg';
