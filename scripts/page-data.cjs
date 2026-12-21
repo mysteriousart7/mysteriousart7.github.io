@@ -23,9 +23,13 @@ const text = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<
   .replaceAll('>', '&gt;').replaceAll('"', '&quot;').replaceAll("'", '&#39;');
 
 const storage = 'https://dpnehieoqdnxeaqdmrqp.supabase.co/storage/v1/object/';
+const coverEndpoint = 'https://dpnehieoqdnxeaqdmrqp.supabase.co/functions/v1/studio/covers';
 function safeImage(path) {
   if (typeof path !== 'string' || /[\s\\,"'<>\x00-\x1f]/.test(path)) return false;
   if (/^\.?\/(?!\/).+/.test(path)) return true;
+  if (path.startsWith(coverEndpoint + '/')) {
+    return /^\/[\w-]+\/(?:small|large)\?v=[a-f0-9-]{36}$/.test(path.slice(coverEndpoint.length));
+  }
   // URL normalisation also resolves encoded path traversal.
   return path.startsWith(storage) && new URL(path).href.startsWith(storage);
 }
@@ -37,11 +41,21 @@ function publicImage(path) {
   return url.href;
 }
 
-// Keep executable code outside the page and preload just the chosen photo in script.js.
+// The gallery preview and both home sizes share the original's content hash.
+function coverPhoto(work, artist = work.artist) {
+  const { id, title, description, thumb } = work;
+  const base = work.image.startsWith('/images/') && thumb?.match(/^(\.?\/assets\/previews\/[a-f0-9]{12})-\d+\.webp$/)?.[1];
+  if (base) return { id, title, artist, description, image: base + '-hero-lg.webp', small: base + '-hero-sm.webp' };
+  // Older local uploads have only a gallery srcset.
+  const preview = work.srcset?.split(',').pop().trim().split(/\s+/)[0];
+  const image = work.cover || preview || work.thumb || work.image;
+  return { id, title, artist, description, image, small: work.coverSmall || image };
+}
+
 // The first photo is a no-script fallback. It must come from the same public selection.
 function withCovers(html, photos) {
-  const pool = photos.filter(photo => safeImage(photo.image));
-  const cover = pool[0];
+  const pool = photos.filter(photo => safeImage(photo.image) && safeImage(photo.small));
+  const cover = pool.find(photo => photo.image.startsWith('/assets/') || photo.image.startsWith('./assets/')) || pool[0];
   const json = JSON.stringify(pool).replaceAll('<', '\\u003c');
   const fallback = cover ? '<noscript><img src="' + text(cover.image) + '" alt="' +
     text(cover.artist + '的纹身实拍《' + cover.title + '》，' + cover.description) + '" fetchpriority="high"></noscript>' : '';
@@ -80,7 +94,9 @@ function* visibleWorks(html) {
     const artistId = attrs.match(/data-artist-id="([\w-]+)"/)?.[1] || path.match(/^\/images\/([\w-]+)\//)?.[1];
     const placement = plain(card.match(/<small>(.*?)<\/small>/)?.[1]);
     const description = plain(card.match(/<img [^>]*\balt="([^"]*)"/)?.[1]);
-    yield { title, artist, artistId, placement, description, image: plain(path) };
+    const id = attrs.match(/data-work-id="([\w-]+)"/)?.[1];
+    const thumb = plain(card.match(/<img [^>]*\bsrc="([^"]+)"/)?.[1]);
+    yield { id, title, artist, artistId, placement, description, image: plain(path), thumb };
   }
 }
 
@@ -162,4 +178,4 @@ function withMetadata(pathname, html) {
   });
 }
 
-module.exports = { pages, withMetadata, withCovers, visibleWorks, safeImage, text };
+module.exports = { pages, withMetadata, withCovers, coverPhoto, visibleWorks, safeImage, text };

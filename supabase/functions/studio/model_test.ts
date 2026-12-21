@@ -2,6 +2,7 @@ import {
   type Account, type Artist, type Work, InputError, admin, editProfile, editWork,
   passwordOf, profileView, usernameOf, workView,
 } from './model.ts';
+import { type CoverRow, coverSource, coverView, media } from './media.ts';
 
 const owner: Account = { artist_id: 'yuqi', role: 'admin', username: 'admin' };
 const artist: Account = { artist_id: 'zhimo', role: 'artist', username: 'zhimo' };
@@ -66,4 +67,101 @@ Deno.test('用户名兼容内部登录标识，密码需确认一致', () => {
   for (const name of ['_', 'foo..bar', 'foo.', 'a@example.org']) rejects(400, () => usernameOf(name));
   rejects(400, () => passwordOf({ password: 'a'.repeat(7) }));
   rejects(400, () => passwordOf({ password: 'a'.repeat(8), confirm: 'b'.repeat(8) }));
+});
+
+const folder = '11223344-5555-4666-8777-888888888888';
+const ref = 'storage:' + folder + '/';
+const baseUrl = 'https://example.supabase.co';
+const published: CoverRow = {
+  ...photo, status: 'published', artist: row,
+  content: { ...photo.content, image: ref + 'full.jpg', thumb: ref + 'thumb.jpg', consent: true,
+    cover: ref + 'cover.webp', coverSmall: ref + 'cover-small.jpg' },
+};
+
+Deno.test('首页只提供启用纹身师已发布实拍的封面，不暴露存储路径或签名原图', () => {
+  const view = coverView(published, baseUrl);
+  const base = baseUrl + '/functions/v1/studio/covers/one/';
+  assert(view?.image === base + 'large?v=' + folder && 'small' in view && view.small === base + 'small?v=' + folder);
+  assert(view?.artist === row.name && !JSON.stringify(view).includes('storage:'));
+  assert(!('cover' in workView({ ...published, version: 1 }, true)));
+  const image = '/images/zhimo/photos/hua-jian.jpeg';
+  assert(coverView({ ...published, content: { image } }, baseUrl)?.image === image);
+  for (const patch of [{ kind: 'design' }, { status: 'draft' }, { status: 'archived' }, { status: 'trash' },
+    { artist: { ...row, active: false } }, { artist_id: 'other' }]) {
+    assert(coverView({ ...published, ...patch }, baseUrl) === null);
+  }
+});
+
+Deno.test('缺封面时只回退到同一作品的缩略图，不能请求原图或跨目录读取', async () => {
+  const content = { ...published.content, cover: ref + 'full.jpg',
+    coverSmall: 'storage:00000000-5555-4666-8777-888888888888/cover-small.webp' };
+  const source = coverSource({ ...published, content });
+  assert(source?.small === folder + '/thumb.jpg' && source.large === source.small);
+  assert(coverSource({ ...published, content: { ...content, thumb: ref + '../thumb.jpg' } }) === null);
+  const downloads: string[] = [];
+  const files = media({ storage: { from: () => ({
+    download(path: string) {
+      downloads.push(path);
+      return { asStream: () => ({ data: new Blob(['image']).stream(), error: null }) };
+    },
+  }) } } as unknown as Parameters<typeof media>[0]);
+  const headers = new Headers({ 'cache-control': 'no-store', 'access-control-allow-origin': 'https://ma-tattoo.com' });
+  for (const size of ['small', 'large'] as const) {
+    const response = await files.streamCover(published, size, headers);
+    assert(await response.text() === 'image');
+    assert(response.headers.get('content-type') === (size === 'small' ? 'image/jpeg' : 'image/webp'));
+    assert(response.headers.get('cache-control') === 'public, max-age=300');
+    assert(response.headers.get('access-control-allow-origin') === 'https://ma-tattoo.com');
+  }
+  for (const work of [undefined, { ...published, status: 'draft' },
+    { ...published, content: { image: '/images/zhimo/photos/seed.jpg' } }]) {
+    await rejectsAsync(404, () => files.streamCover(work, 'large', headers));
+  }
+  assert(downloads.join(',') === folder + '/cover-small.jpg,' + folder + '/cover.webp');
+  assert(headers.get('cache-control') === 'no-store');
+});
+
+async function rejectsAsync(status: number, action: () => Promise<unknown>) {
+  try { await action(); } catch (error) {
+    if (error instanceof InputError && error.status === status) return;
+    throw error;
+  }
+  throw new Error('应拒绝此操作');
+}
+
+Deno.test('换图清空旧封面，校验尺寸后上传，任一失败清理本次已上传文件', async () => {
+  const objects = new Set<string>();
+  let fail = false;
+  const files = media({ storage: { from: () => ({
+    upload(path: string) {
+      if (fail && path.endsWith('/cover.jpg')) return { error: true };
+      objects.add(path);
+      return { error: null };
+    },
+    remove(paths: string[]) {
+      for (const path of paths) objects.delete(path);
+      return { error: null };
+    },
+  }) } } as unknown as Parameters<typeof media>[0]);
+  // Minimal JPEG frame header used by the dimension checks.
+  const jpeg = (width: number) => new Blob([
+    new Uint8Array([255, 216, 255, 192, 0, 8, 8, 0, 1, width >> 8, width & 255, 1]),
+  ], { type: 'image/jpeg' });
+  const pair = { file: jpeg(3200), width: 3200, height: 1, thumb: jpeg(640) };
+  const all = { ...pair, coverSmall: jpeg(1440), cover: jpeg(2400) };
+  await rejectsAsync(400, () => files.work({ ...all, coverSmall: jpeg(1441) }));
+  await rejectsAsync(400, () => files.work({ ...all, cover: jpeg(2401) }));
+  await rejectsAsync(400, () => files.work({ ...all, cover: ref + 'full.jpg' }));
+  await rejectsAsync(400, () => files.work({ cover: jpeg(640) }));
+  assert(objects.size === 0);
+  fail = true;
+  await rejectsAsync(502, () => files.work(all));
+  assert(objects.size === 0);
+  fail = false;
+  const uploaded = await files.work(all);
+  assert(objects.size === 4 && coverSource({ ...published, content: uploaded })?.small?.endsWith('/cover-small.jpg'));
+  await files.removeWork(uploaded);
+  const legacy = { ...published.content, ...await files.work(pair) };
+  assert(objects.size === 2 && legacy.cover === '' && legacy.coverSmall === '');
+  assert(coverSource({ ...published, content: legacy })?.large?.endsWith('/thumb.jpg'));
 });

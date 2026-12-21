@@ -43,7 +43,7 @@ function createWorks(store, auth, media) {
   async function saveWork(req, id, fields, file) {
     check(id || file, 400, '请先选择作品图片。');
     const before = editWork(store.data, auth.requireUser(req), id, fields);
-    const uploaded = file && await media.save(file);
+    const uploaded = file && await media.save(file, false, before.kind === 'photo');
     try {
       const result = store.update(data => {
         const work = editWork(data, auth.requireUser(req), id, fields);

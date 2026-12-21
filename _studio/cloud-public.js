@@ -6,7 +6,7 @@ const { renderPage } = require('./render.cjs');
 async function refreshCatalog() {
   const path = location.pathname;
   const main = document.querySelector('main#content');
-  if (!main || !['/', '/index.html', '/photos.html', '/designs.html', '/portfolio.html', '/artist.html'].includes(path)) return;
+  if (!main || !['/photos.html', '/designs.html', '/portfolio.html', '/artist.html'].includes(path)) return;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 4500);
   try {
@@ -22,11 +22,6 @@ async function refreshCatalog() {
     const result = document.createElement('template');
     const html = '<head></head><body>' + main.outerHTML + '</body>';
     result.innerHTML = renderPage(path, html, data, new URLSearchParams(location.search));
-    if (path === '/' || path === '/index.html') {
-      const photos = result.content.querySelector('#home-photos');
-      if (photos) document.querySelector('#home-photos').textContent = photos.textContent;
-      return;
-    }
     const next = result.content.querySelector('main#content');
     const schema = 'script[type="application/ld+json"]';
     const metadata = result.content.querySelector(schema);

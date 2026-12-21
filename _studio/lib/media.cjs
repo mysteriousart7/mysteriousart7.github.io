@@ -7,6 +7,7 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const sharp = require('sharp');
 const { InputError, check, canManage } = require('./store.cjs');
+const { coverPhoto } = require('../../scripts/page-data.cjs');
 
 const run = promisify(execFile);
 const maxBytes = 20 * 1024 * 1024;
@@ -36,7 +37,7 @@ async function convertHeic(input, directory) {
   }
 }
 
-async function decode(input, directory, avatar) {
+async function decode(input, directory, avatar, photo) {
   check(input.length > 0, 400, '图片文件为空。');
   check(input.length <= maxBytes, 413, '单张图片不能超过 20 MB。');
   try {
@@ -60,6 +61,13 @@ async function decode(input, directory, avatar) {
     for (const w of widths) {
       files.set(w + '.webp', await sharp(input, options).autoOrient().resize({ width: w }).webp({ quality: 76 }).toBuffer());
     }
+    if (photo) {
+      for (const [name, w, h, quality] of [['cover-small', 900, 1440, 80], ['cover', 1600, 2400, 83]]) {
+        files.set(name + '.webp', await sharp(input, options).autoOrient().resize({
+          width: w, height: h, fit: 'inside', withoutEnlargement: true
+        }).webp({quality}).toBuffer());
+      }
+    }
     return { files, widths, width, height };
   } catch (e) {
     if (e instanceof InputError) throw e;
@@ -74,17 +82,18 @@ function mayRead(data, user, url) {
   if (data.artists.some(a => a.avatar === url && (a.active || owns(a.id)))) return true;
   return data.works.some(w =>
     (owns(w.artistId) || (w.status === 'published' && visible(w.artistId))) &&
-    (w.image === url || w.thumb === url || w.srcset.split(',').some(v => v.trim().split(/\s/)[0] === url)));
+    (w.image === url || w.thumb === url || w.srcset.split(',').some(v => v.trim().split(/\s/)[0] === url) ||
+      (w.kind === 'photo' && [coverPhoto(w).image, coverPhoto(w).small].includes(url))));
 }
 
 function createMedia(directory) {
   const root = path.join(directory, 'media');
   let processing = 0;
-  async function save(input, avatar = false) {
+  async function save(input, avatar = false, photo = false) {
     check(processing < 3, 429, '正在处理其他图片，请稍后重试。');
     processing++;
     try {
-      const { files, widths, width, height } = await decode(input, directory, avatar);
+      const { files, widths, width, height } = await decode(input, directory, avatar, photo);
       const id = randomUUID();
       const folder = path.join(root, id);
       await fs.mkdir(folder, { mode: 0o700, recursive: true });
@@ -100,6 +109,7 @@ function createMedia(directory) {
       const image = prefix + files.keys().next().value;
       if (avatar) return { avatar: image };
       return { image, width, height, thumb: prefix + widths[0] + '.webp',
+        cover: photo ? prefix + 'cover.webp' : '', coverSmall: photo ? prefix + 'cover-small.webp' : '',
         srcset: widths.map(w => prefix + w + '.webp ' + w + 'w').join(', ') };
     } finally { processing--; }
   }

@@ -16,7 +16,7 @@ const mime = {
   '.png': 'image/png', '.webp': 'image/webp', '.svg': 'image/svg+xml',
   '.xml': 'application/xml; charset=utf-8', '.txt': 'text/plain; charset=utf-8'
 };
-const staticPaths = new Set(['/style.css', '/script.js', '/assets/favicon.png', '/assets/fan.png',
+const staticPaths = new Set(['/style.css', '/script.js', '/cover.js', '/assets/favicon.png', '/assets/fan.png',
   '/assets/wordmark.png', '/assets/leaf.svg', '/assets/brand/front.jpg', '/robots.txt', '/sitemap.xml']);
 
 async function readBytes(req, limit) {

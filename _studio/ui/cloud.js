@@ -6,9 +6,11 @@ const { auth } = createClient(url, key, {
   auth: { detectSessionInUrl: false, storage: sessionStorage, storageKey: 'ma-studio-session' }
 });
 
+const MiB = 1024 * 1024;
+
 // Re-encode to strip GPS/EXIF. Do not send an unprocessed source file on failure.
-function encode(image, maxSide, quality) {
-  const scale = Math.min(1, maxSide / Math.max(image.width, image.height));
+async function encode(image, maxWidth, maxHeight, quality, webp = false) {
+  const scale = Math.min(1, maxWidth / image.width, maxHeight / image.height);
   const canvas = document.createElement('canvas');
   canvas.width = Math.max(1, Math.round(image.width * scale));
   canvas.height = Math.max(1, Math.round(image.height * scale));
@@ -17,20 +19,36 @@ function encode(image, maxSide, quality) {
   context.fillStyle = '#fff';
   context.fillRect(0, 0, canvas.width, canvas.height);
   context.drawImage(image, 0, 0, canvas.width, canvas.height);
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(blob => {
-      canvas.width = canvas.height = 0;
-      if (!blob?.size || blob.size > 20 * 1024 * 1024) reject(Error('处理后的图片过大，请缩小后重新上传。'));
-      else resolve(blob);
-    }, 'image/jpeg', quality);
-  });
+  const compress = type => new Promise(resolve => canvas.toBlob(resolve, type, quality));
+  try {
+    // Some browsers silently encode PNG when WebP is unavailable.
+    let blob = webp && await compress('image/webp').catch(() => null);
+    if (!blob?.size || blob.type !== 'image/webp') blob = await compress('image/jpeg');
+    if (!blob?.size || !['image/jpeg','image/webp'].includes(blob.type) || blob.size > 20 * MiB) {
+      throw Error('处理后的图片过大，请缩小后重新上传。');
+    }
+    return blob;
+  } finally { canvas.width = canvas.height = 0; }
+}
+
+async function addCover(form, key, image, width, height, quality) {
+  // Retry unusually detailed images at smaller dimensions. Keep the original
+  // resolution for the gallery viewer regardless of the cover's byte budget.
+  for (const factor of [1, .8, .6, .4]) {
+    const blob = await encode(image, width * factor, height * factor, quality, true);
+    if (blob.size <= MiB) {
+      form.set(key, blob, key + (blob.type === 'image/webp' ? '.webp' : '.jpg'));
+      return;
+    }
+  }
+  throw Error('无法生成轻量封面，请缩小图片后重试。');
 }
 
 async function prepareMedia(data) {
   const avatar = data instanceof Blob;
   const source = avatar ? data : data.get('file');
   if (!source) return Object.fromEntries(data);
-  if (!source.size || source.size > 20 * 1024 * 1024) throw Error('图片不能为空或超过 20 MB。');
+  if (!source.size || source.size > 20 * MiB) throw Error('图片不能为空或超过 20 MB。');
   let image;
   try { image = await createImageBitmap(source, {imageOrientation:'from-image'}); }
   catch { throw Error('浏览器无法读取这张图片，请转成 JPG 或 PNG 后上传。'); }
@@ -38,13 +56,22 @@ async function prepareMedia(data) {
     if (image.width * image.height > 60_000_000 || Math.max(image.width, image.height) > 16383) {
       throw Error('图片尺寸过大，请缩小到 6000 万像素以内，最长边不超过 16383 像素。');
     }
-    if (avatar) return await encode(image, 1000, .9);
+    if (avatar) return await encode(image, 1000, 1000, .9);
     const form = new FormData();
     for (const [k,v] of data) if (typeof v === 'string') form.set(k,v);
     form.set('width', String(image.width));
     form.set('height', String(image.height));
-    form.set('file', await encode(image, 16383, .94), 'full.jpg');
-    form.set('thumb', await encode(image, 640, .82), 'thumb.jpg');
+    form.set('file', await encode(image, 16383, 16383, .94), 'full.jpg');
+    form.set('thumb', await encode(image, 640, 640, .82), 'thumb.jpg');
+    if (form.get('kind') !== 'design') {
+      await addCover(form, 'coverSmall', image, 900, 1440, .80);
+      await addCover(form, 'cover', image, 1600, 2400, .83);
+    }
+    // Leave room for multipart headers and boundaries without buffering a
+    // second copy of the entire upload on mobile devices.
+    let bytes = 64 * 1024;
+    for (const value of form.values()) bytes += typeof value === 'string' ? new Blob([value]).size : value.size;
+    if (bytes > 23 * MiB) throw Error('图片和封面合计过大，请缩小图片后重试。');
     return form;
   } finally { image.close(); }
 }

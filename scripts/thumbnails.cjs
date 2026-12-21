@@ -21,6 +21,18 @@ async function previews(path) {
   const hash = createHash('sha256').update(input).update(JSON.stringify(webp)).digest('hex').slice(0, 12);
   const meta = await sharp(input).metadata();
   const { width, height } = meta.autoOrient;
+  // Keep the larger home covers out of the gallery's responsive srcset.
+  if (path.includes('/photos/')) {
+    for (const [label, w, h, quality] of [['sm', 900, 1440, 80], ['lg', 1600, 2400, 83]]) {
+      const file = 'assets/previews/' + hash + '-hero-' + label + '.webp';
+      if (staged ? !tracked.has(file) : !existsSync(file)) {
+        const data = await sharp(input).autoOrient().resize({
+          width: w, height: h, fit: 'inside', withoutEnlargement: true
+        }).webp({quality, effort: 5}).toBuffer();
+        updates.set(file, data);
+      }
+    }
+  }
   const variants = [];
   for (const w of new Set(widths.map(size => Math.min(size, width)))) {
     const file = 'assets/previews/' + hash + '-' + w + '.webp';

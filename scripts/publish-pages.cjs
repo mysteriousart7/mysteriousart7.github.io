@@ -22,7 +22,7 @@ if (publish) {
     throw Error('main 有其他更新，请先拉取并检查差异。');
   }
 }
-execFileSync(process.execPath,['--env-file=.env.local','scripts/build-site.cjs'],{cwd:root,stdio:'inherit'});
+execFileSync(process.execPath,['--env-file=.env.local','scripts/build-site.cjs','--live'],{cwd:root,stdio:'inherit'});
 if (fs.readFileSync(path.join(out,'CNAME'),'utf8').trim() !== 'ma-tattoo.com') throw Error('发布域名错误。');
 const files = fs.readdirSync(out, {recursive:true}).filter(file => {
   const stat = fs.lstatSync(path.join(out,file));

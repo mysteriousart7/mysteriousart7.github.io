@@ -1,10 +1,41 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.99.0';
-import { check, type Fields } from './model.ts';
+import { check, type Artist, type Fields, type Work } from './model.ts';
 
 const marker = 'storage:';
-const storedPath = /^storage:([0-9a-f-]{36}\/(?:full|thumb|avatar)\.(?:jpg|webp))$/;
+const storedPath = /^storage:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/(?:full|thumb|avatar|cover-small|cover)\.(?:jpg|webp))$/;
 const pathOf = (value: unknown) => typeof value === 'string' && value.match(storedPath)?.[1] || '';
 const mb = 1024 * 1024;
+export type CoverRow = Omit<Work, 'version'> & { artist: Pick<Artist, 'id' | 'name' | 'active'> };
+
+// Neither the URL's version nor client-provided filenames select a storage object.
+// Only a derivative in this published work's own original upload folder is eligible.
+export function coverSource(row: CoverRow) {
+  if (row.kind !== 'photo' || row.status !== 'published' || !row.artist?.active || row.artist.id !== row.artist_id) return null;
+  const { image, cover, coverSmall, thumb } = row.content;
+  if (typeof image === 'string' && /^\/images\/[\w-]+\/photos\/[\w-]+\.(?:jpe?g|webp|png)$/i.test(image)) {
+    return { local: image };
+  }
+  const folder = pathOf(image).match(/^([^/]+)\/full\./)?.[1];
+  if (!folder) return null;
+  function derivative(value: unknown, label: string) {
+    const path = pathOf(value);
+    return path.startsWith(folder + '/' + label + '.') ? path : '';
+  }
+  const fallback = derivative(thumb, 'thumb');
+  const large = derivative(cover, 'cover') || fallback;
+  const small = derivative(coverSmall, 'cover-small') || fallback;
+  if (!small && !large) return null;
+  return { folder, large: large || small, small: small || large };
+}
+
+export function coverView(row: CoverRow, baseUrl: string) {
+  const source = coverSource(row);
+  if (!source) return null;
+  const details = { id: row.id, title: row.content.title, artist: row.artist.name, description: row.content.description };
+  if (source.local) return { ...details, image: source.local };
+  const base = baseUrl + '/functions/v1/studio/covers/' + row.id;
+  return { ...details, image: base + '/large?v=' + source.folder, small: base + '/small?v=' + source.folder };
+}
 
 // Accept only the still, browser-reencoded JPEG/WebP forms used by the editor.
 // Read the dimensions from the file rather than trusting form fields or file names.
@@ -68,19 +99,49 @@ export function media(client: SupabaseClient) {
   }
 
   async function work(input: Fields) {
-    const { file, thumb } = input;
+    const { file, thumb, coverSmall, cover } = input;
     check(file instanceof Blob && thumb instanceof Blob, 400, '请同时提交作品原图和缩略图。');
     const size = await dimensions(file, 16383);
     check(size.width === Number(input.width) && size.height === Number(input.height), 400, '原图尺寸不匹配。');
     await dimensions(thumb, 640);
+    if ('coverSmall' in input) {
+      check(coverSmall instanceof Blob && coverSmall.size <= mb, 400, '小封面请提交不超过 1 MB 的图片。');
+      await dimensions(coverSmall, 1440);
+    }
+    if ('cover' in input) {
+      check(cover instanceof Blob && cover.size <= 2 * mb, 400, '大封面请提交不超过 2 MB 的图片。');
+      await dimensions(cover, 2400);
+    }
     const folder = crypto.randomUUID();
-    const image = await upload(folder, 'full', file);
+    // Explicitly clear both by default when an older editor replaces a photo.
+    const uploaded: Fields = { ...size, srcset: '', coverSmall: '', cover: '' };
     try {
-      return { ...size, image, thumb: await upload(folder, 'thumb', thumb), srcset: '' };
+      uploaded.image = await upload(folder, 'full', file);
+      uploaded.thumb = await upload(folder, 'thumb', thumb);
+      if (coverSmall instanceof Blob) uploaded.coverSmall = await upload(folder, 'cover-small', coverSmall);
+      if (cover instanceof Blob) uploaded.cover = await upload(folder, 'cover', cover);
+      return uploaded;
     } catch (error) {
-      await remove(image);
+      await removeWork(uploaded);
       throw error;
     }
+  }
+
+  async function removeWork(content: Fields) {
+    await remove(content.image, content.thumb, content.coverSmall, content.cover);
+  }
+
+  async function streamCover(row: CoverRow | undefined, size: 'small' | 'large', headers: Headers) {
+    const source = row && coverSource(row);
+    const path = source?.[size];
+    check(path, 404, '未找到封面。');
+    const { data, error } = await bucket.download(path).asStream();
+    check(data && !error, 404, '未找到封面。');
+    const responseHeaders = new Headers(headers);
+    responseHeaders.set('content-type', path.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
+    responseHeaders.set('cache-control', 'public, max-age=300');
+    responseHeaders.set('x-content-type-options', 'nosniff');
+    return new Response(data, { headers: responseHeaders });
   }
 
   async function sign(rows: Fields[]) {
@@ -93,5 +154,5 @@ export function media(client: SupabaseClient) {
     const urls = new Map(data.map(item => [item.path, item.signedUrl]));
     for (const { row, key, path } of refs) row[key] = urls.get(path) || '';
   }
-  return { avatar, work, sign, remove };
+  return { avatar, work, sign, remove, removeWork, streamCover };
 }

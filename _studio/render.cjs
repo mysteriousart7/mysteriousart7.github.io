@@ -1,6 +1,6 @@
 'use strict';
 
-const { withMetadata, withCovers, safeImage, text } = require('../scripts/page-data.cjs');
+const { withMetadata, withCovers, coverPhoto, safeImage, text } = require('../scripts/page-data.cjs');
 const imagePath = path => safeImage(path) ? text(path) : '';
 
 function card(work, index, author) {
@@ -65,9 +65,7 @@ function profile(artist, hasWork) {
 }
 
 function home(html, works, artists) {
-  const photos = works.filter(w => w.kind === 'photo').map(work => ({
-    title: work.title, artist: artists.get(work.artistId).name, description: work.description, image: work.image
-  }));
+  const photos = works.filter(w => w.kind === 'photo').map(work => coverPhoto(work, artists.get(work.artistId).name));
   return withCovers(html, photos);
 }
 

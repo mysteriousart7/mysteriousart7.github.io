@@ -4,7 +4,7 @@ const { execFileSync } = require('node:child_process');
 const { readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 
-const { pages, withMetadata, withCovers, visibleWorks } = require('./page-data.cjs');
+const { pages, withMetadata, withCovers, coverPhoto, visibleWorks } = require('./page-data.cjs');
 
 function generate(staged) {
   const root = join(__dirname, '..');
@@ -16,8 +16,7 @@ function generate(staged) {
     const html = read(file);
     let updated = withMetadata(path, html);
     if (path === '/') {
-      const photos = [...visibleWorks(read('photos.html'))].map(({ title, artist, description, image }) =>
-        ({ title, artist, description, image: image.startsWith('/') ? '.' + image : image }));
+      const photos = [...visibleWorks(read('photos.html'))].map(work => coverPhoto(work));
       updated = withCovers(updated, photos);
     }
     if (html === updated) continue;

@@ -3,7 +3,7 @@ import {
   type Account, type Artist, type Fields, type Work, InputError, admin, authorize, check,
   editProfile, editWork, passwordOf, profileView, text, usernameOf, workView,
 } from './model.ts';
-import { media } from './media.ts';
+import { type CoverRow, coverView, media } from './media.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
@@ -106,6 +106,16 @@ async function catalog(actor?: Account) {
   return { user, artists, works };
 }
 
+// Query both visibility conditions together, even for direct, cold image requests.
+// The homepage never needs accounts, profile details or signed original URLs.
+async function coverRows(id?: string): Promise<CoverRow[]> {
+  const query = db.from('studio_works')
+    .select('id,artist_id,kind,status,content,artist:studio_artists!inner(id,name,active)')
+    .eq('kind', 'photo').eq('status', 'published').eq('artist.active', true);
+  const rows = id ? query.eq('id', id) : query.order('sort_order').order('id');
+  return read(await rows.returns<CoverRow[]>()) ?? [];
+}
+
 async function addArtist(input: Fields) {
   const username = usernameOf(input.username);
   const password = passwordOf(input);
@@ -182,7 +192,8 @@ async function saveWork(req: Request, actor: Account, id?: string) {
   const input = await body(req);
   const patch = editWork(old, input, actor);
   await artistById(patch.artist_id);
-  const uploaded = input.file || input.thumb ? await files.work(input) : null;
+  const hasFiles = ['file', 'thumb', 'coverSmall', 'cover'].some(key => key in input);
+  const uploaded = hasFiles ? await files.work(input) : null;
   check(old || uploaded, 400, '请选择作品图片。');
   if (uploaded) Object.assign(patch.content, uploaded);
   let row: Work | null;
@@ -194,20 +205,28 @@ async function saveWork(req: Request, actor: Account, id?: string) {
     row = read(await query.select().maybeSingle());
     check(row, 409, '作品刚刚发生变化，请刷新后重试。');
   } catch (error) {
-    if (uploaded) await files.remove(uploaded.image, uploaded.thumb);
+    if (uploaded) await files.removeWork(uploaded);
     throw error;
   }
-  if (uploaded && old) await files.remove(old.content.image, old.content.thumb);
+  if (uploaded && old) await files.removeWork(old.content);
   const work = workView(row, true);
   await files.sign([work]);
   return { work };
 }
 
-async function route(req: Request) {
+async function route(req: Request, headers: Headers) {
   const path = new URL(req.url).pathname.replace(/^\/(?:functions\/v1\/)?studio(?=\/|$)/, '');
   const action = req.method + ' ' + path;
   check(Number(req.headers.get('content-length') ?? 0) <= 23 * 1024 * 1024, 413, '上传文件过大。');
   if (action === 'GET /public') return await catalog();
+  if (action === 'GET /covers') {
+    return { photos: (await coverRows()).map(row => coverView(row, url)).filter(Boolean) };
+  }
+  const cover = action.match(/^GET \/covers\/([\w-]{1,64})\/(small|large)$/);
+  if (cover) {
+    const [row] = await coverRows(cover[1]);
+    return await files.streamCover(row, cover[2] === 'small' ? 'small' : 'large', headers);
+  }
   if (action === 'POST /login') return await login(await body(req));
 
   const token = req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1];
@@ -247,7 +266,8 @@ Deno.serve(async req => {
   }
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   try {
-    return Response.json(await route(req), { headers });
+    const result = await route(req, headers);
+    return result instanceof Response ? result : Response.json(result, { headers });
   } catch (e) {
     if (e instanceof InputError) return Response.json({ error: e.message }, { status: e.status, headers });
     // Do not log request payloads, user identifiers, passwords, JWTs, or signed object URLs.

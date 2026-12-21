@@ -185,7 +185,7 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
   assert.match(work.srcset, /320w, .*480w, .*640w/);
   assert.deepEqual((await peer('/api/studio')).works, []);
   await peer(path, 'PATCH', { title: '不属于我的作品' }, [403, 404]);
-  for (const url of [work.image, work.thumb]) {
+  for (const url of [work.image, work.thumb, work.cover, work.coverSmall]) {
     await guest(url, 'GET', null, [401, 403, 404]);
     await peer(url, 'GET', null, [403, 404]);
     assert.ok(Buffer.isBuffer(await artist(url)));
@@ -202,9 +202,15 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
   assert.ok(!(await guest('/designs.html')).includes(fields.title));
   assert.ok(!(await guest('/portfolio.html?artist=' + user.id)).includes(fields.title));
   assert.ok(Buffer.isBuffer(await guest(work.image)));
+  for (const url of [work.cover, work.coverSmall]) {
+    assert.ok((await guest('/')).includes(url));
+    assert.ok(Buffer.isBuffer(await guest(url)));
+  }
   await artist(path, 'PATCH', { status: 'archived' });
   assert.ok(!(await guest('/portfolio.html')).includes(fields.title));
   await guest(work.thumb, 'GET', null, [401, 403, 404]);
+  await guest(work.cover, 'GET', null, [404]);
+  await guest(work.coverSmall, 'GET', null, [404]);
   await artist(path, 'PATCH', { status: 'trash' });
   assert.equal((await artist(path, 'PATCH', { status: 'draft' })).work.status, 'draft');
   await admin('/api/artists/' + profile.id, 'PATCH', { active: false });
