@@ -145,6 +145,7 @@ a.contact-latin:hover,.wechat-code:hover { color: var(--gold) }
 .thumb { position: relative; display: block; width: 100%; aspect-ratio: var(--ratio); overflow: hidden; background: #211d18 }
 .thumb img { width: 100%; height: 100%; object-fit: contain; transition: transform .75s cubic-bezier(.19,.62,.29,1);  }
 .thumb::after { position: absolute; inset: 0; content: ""; pointer-events: none; box-shadow: inset 0 0 0 1px #dad3c619 }
+.work-mockup { position: absolute; top: 8px; left: 8px; max-width: calc(100% - 16px); padding: 4px 7px; color: #f1e8d6; background: #10110ee0; font-size: clamp(.67rem, 6cqi, .78rem); line-height: 1.4; letter-spacing: .04em; pointer-events: none }
 .piece:hover img,.piece:focus-visible img { transform: scale(1.025) }
 .thumb .icon { position: absolute; right: 12px; bottom: 12px; width: 30px; height: 30px; padding: 5px; background: #100f0dab; opacity: 0; transition: opacity .25s }
 .piece:hover .icon,.piece:focus-visible .icon { opacity: 1 }
