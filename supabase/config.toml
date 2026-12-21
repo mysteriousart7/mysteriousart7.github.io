@@ -16,7 +16,7 @@ enabled = true
 [storage.buckets.studio-media]
 public = false
 file_size_limit = "20MiB"
-allowed_mime_types = ["image/jpeg", "image/webp"]
+allowed_mime_types = ["image/jpeg", "image/webp", "video/mp4", "video/webm"]
 
 [functions.studio]
 # Public catalog and login share this function. Private routes explicitly verify

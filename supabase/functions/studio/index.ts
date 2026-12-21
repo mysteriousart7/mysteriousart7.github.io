@@ -1,7 +1,7 @@
 import { createClient, type Session } from 'npm:@supabase/supabase-js@2.99.0';
 import {
   type Account, type Artist, type Fields, type Work, InputError, admin, authorize, check,
-  editProfile, editWork, passwordOf, profileView, text, usernameOf, workView,
+  editProfile, editWork, isOwner, passwordOf, profileView, text, usernameOf, validateRole, workView,
 } from './model.ts';
 import { type CoverRow, coverView, galleryView, media } from './media.ts';
 
@@ -14,6 +14,7 @@ const files = media(db);
 const email = (username: string) => username + '@artists.ma-tattoo.com';
 const accountColumns = 'artist_id,username,role';
 const invalid = '用户名或密码错误，或账号已停用。';
+const maxUpload = 23 * 1024 * 1024;
 
 function read<T>({ data, error }: { data: T; error: unknown }): T {
   if (error) throw error;
@@ -23,9 +24,24 @@ function read<T>({ data, error }: { data: T; error: unknown }): T {
 async function body(req: Request): Promise<Fields> {
   const type = req.headers.get('content-type') || '';
   if (type.startsWith('multipart/form-data')) {
-    const form = await req.formData().catch(() => null);
+    check(req.body, 400, '作品表单为空。');
+    let bytes = 0;
+    const limited = req.body.pipeThrough(new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        bytes += chunk.byteLength;
+        check(bytes <= maxUpload, 413, '上传文件过大。');
+        controller.enqueue(chunk);
+      },
+    }));
+    const form = await new Response(limited, { headers: { 'content-type': type } }).formData().catch(() => null);
+    check(bytes <= maxUpload, 413, '上传文件过大。');
     check(form, 400, '作品表单格式错误。');
-    return Object.fromEntries(form);
+    const fields: Fields = Object.create(null);
+    for (const [key, value] of form) {
+      check(!(key in fields), 400, '请勿重复提交同一字段。');
+      fields[key] = value;
+    }
+    return fields;
   }
   check(type.startsWith('application/json'), 415, '请使用 JSON 或作品表单。');
   const input = await req.json().catch(() => null);
@@ -167,11 +183,21 @@ async function addArtist(input: Fields) {
   return { artist };
 }
 
+async function setRole(req: Request, id: string, actor: Account) {
+  check(isOwner(actor), 403, '只有店主能设置管理员。');
+  const role = validateRole(actor, await artistById(id), await body(req));
+  const changed = read(await db.from('studio_accounts').update({ role })
+    .eq('artist_id', id).neq('artist_id', 'yuqi').select('artist_id').maybeSingle());
+  check(changed, 409, '请先为这位纹身师开通登录。');
+  return { ok: true };
+}
+
 async function saveProfile(req: Request, id: string, actor: Account, avatar: boolean) {
   authorize(actor, id);
   const old = await artistById(id);
   const linked: Account | null = read(await db.from('studio_accounts').select(accountColumns).eq('artist_id', id).maybeSingle());
   const patch = editProfile(old, avatar ? {} : await body(req), actor);
+  check(old.active === patch.active || linked?.role !== 'admin', 403, '不能停用管理员，请先由店主撤销管理员权限。');
   const uploaded = avatar ? await files.avatar(await req.blob()) : null;
   if (uploaded) patch.profile.avatar = uploaded;
   let row: Artist | null;
@@ -196,10 +222,9 @@ async function saveWork(req: Request, actor: Account, id?: string) {
   const input = await body(req);
   const patch = editWork(old, input, actor);
   await artistById(patch.artist_id);
-  const hasFiles = ['file', 'thumb', 'coverSmall', 'cover'].some(key => key in input);
-  const uploaded = hasFiles ? await files.work(input) : null;
-  check(old || uploaded, 400, '请选择作品图片。');
-  if (uploaded) Object.assign(patch.content, uploaded);
+  const uploaded = await files.prepareWork(input, old);
+  check(old || uploaded, 400, '请选择作品图片或视频。');
+  if (uploaded) Object.assign(patch.content, uploaded.patch);
   let row: Work | null;
   try {
     const query = old
@@ -209,10 +234,10 @@ async function saveWork(req: Request, actor: Account, id?: string) {
     row = read(await query.select().maybeSingle());
     check(row, 409, '作品刚刚发生变化，请刷新后重试。');
   } catch (error) {
-    if (uploaded) await files.removeWork(uploaded);
+    await uploaded?.rollback();
     throw error;
   }
-  if (uploaded && old) await files.removeWork(old.content);
+  await uploaded?.cleanup();
   const work = workView(row, true);
   await files.sign([work]);
   return { work };
@@ -222,13 +247,14 @@ async function route(req: Request, headers: Headers) {
   const requestUrl = new URL(req.url);
   const path = requestUrl.pathname.replace(/^\/(?:functions\/v1\/)?studio(?=\/|$)/, '');
   const action = req.method + ' ' + path;
-  check(Number(req.headers.get('content-length') ?? 0) <= 23 * 1024 * 1024, 413, '上传文件过大。');
+  check(Number(req.headers.get('content-length') ?? 0) <= maxUpload, 413, '上传文件过大。');
   if (action === 'GET /public') return await catalog();
   if (action === 'GET /gallery') return await catalog(undefined, true);
-  const picture = action.match(/^GET \/gallery\/work\/([\w-]{1,64})\/(full|thumb)$/);
+  const picture = action.match(/^(?:GET|HEAD) \/gallery\/work\/([\w-]{1,64})\/(full|thumb)$/);
   if (picture) {
     const [row] = read(await publishedWorks().eq('id', picture[1]).returns<CoverRow[]>()) ?? [];
-    return await files.streamWork(row, picture[2] === 'full' ? 'full' : 'thumb', requestUrl.searchParams.get('v'), headers);
+    return await files.streamWork(row, picture[2] === 'full' ? 'full' : 'thumb', requestUrl.searchParams.get('v'),
+      headers, req.headers.get('range'), req.method === 'HEAD');
   }
   const portrait = action.match(/^GET \/gallery\/artist\/([\w-]{1,64})\/avatar$/);
   if (portrait) {
@@ -261,6 +287,8 @@ async function route(req: Request, headers: Headers) {
     check(admin(account), 403, '仅管理员可创建账号。');
     return await addArtist(await body(req));
   }
+  const role = action.match(/^PATCH \/artists\/([\w-]+)\/role$/);
+  if (role) return await setRole(req, role[1], account);
   const profile = action.match(/^PATCH \/artists\/([\w-]+)$/);
   if (profile) return await saveProfile(req, profile[1], account, false);
   const avatar = action.match(/^POST \/artists\/([\w-]+)\/avatar$/);
@@ -278,8 +306,9 @@ Deno.serve(async req => {
       return Response.json({ error: '此来源不可访问。' }, { status: 403, headers });
     }
     headers.set('access-control-allow-origin', origin);
-    headers.set('access-control-allow-methods', 'GET, POST, PATCH, OPTIONS');
-    headers.set('access-control-allow-headers', 'authorization, apikey, content-type, x-client-info');
+    headers.set('access-control-allow-methods', 'GET, HEAD, POST, PATCH, OPTIONS');
+    headers.set('access-control-allow-headers', 'authorization, apikey, content-type, x-client-info, range');
+    headers.set('access-control-expose-headers', 'content-range, accept-ranges, content-length');
   }
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers });
   try {

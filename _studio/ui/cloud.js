@@ -32,7 +32,7 @@ async function encode(image, maxWidth, maxHeight, quality, webp = false) {
   } finally { canvas.width = canvas.height = 0; }
 }
 
-async function addPreview(form, image) {
+async function addPreview(form, image, suffix) {
   // Photos share one preview between the gallery and the home page.
   // Reduce only the preview if a detailed image exceeds its byte budget.
   const design = form.get('kind') === 'design';
@@ -40,17 +40,14 @@ async function addPreview(form, image) {
   for (const factor of [1, .8, .6, .4]) {
     const blob = await encode(image, 640 * factor, 640 * factor, design ? .76 : .79, true);
     if (blob.size <= MiB) {
-      form.set('thumb', blob, blob.type === 'image/webp' ? 'thumb.webp' : 'thumb.jpg');
+      form.set('thumb' + suffix, blob, blob.type === 'image/webp' ? 'thumb.webp' : 'thumb.jpg');
       return;
     }
   }
   throw Error('无法生成 1 MB 以内的预览图，请缩小图片后重试。');
 }
 
-async function prepareMedia(data) {
-  const avatar = data instanceof Blob;
-  const source = avatar ? data : data.get('file');
-  if (!source) return Object.fromEntries(data);
+async function prepareImage(source, form, suffix) {
   if (!source.size || source.size > 20 * MiB) throw Error('图片不能为空或超过 20 MB。');
   let image;
   try { image = await createImageBitmap(source, {imageOrientation:'from-image'}); }
@@ -59,20 +56,40 @@ async function prepareMedia(data) {
     if (image.width * image.height > 60_000_000 || Math.max(image.width, image.height) > 16383) {
       throw Error('图片尺寸过大，请缩小到 6000 万像素以内，最长边不超过 16383 像素。');
     }
-    if (avatar) return await encode(image, 800, 800, .78, true);
-    const form = new FormData();
-    for (const [k,v] of data) if (typeof v === 'string') form.set(k,v);
-    form.set('width', String(image.width));
-    form.set('height', String(image.height));
-    form.set('file', await encode(image, 16383, 16383, .94), 'full.jpg');
-    await addPreview(form, image);
-    // Leave room for multipart headers and boundaries without buffering a
-    // second copy of the entire upload on mobile devices.
-    let bytes = 64 * 1024;
-    for (const value of form.values()) bytes += typeof value === 'string' ? new Blob([value]).size : value.size;
-    if (bytes > 23 * MiB) throw Error('图片和预览图合计过大，请缩小图片后重试。');
-    return form;
+    if (!form) return await encode(image, 800, 800, .78, true);
+    form.set('width' + suffix, String(image.width));
+    form.set('height' + suffix, String(image.height));
+    form.set('file' + suffix, await encode(image, 16383, 16383, .94), 'full.jpg');
+    await addPreview(form, image, suffix);
   } finally { image.close(); }
+}
+
+async function prepareMedia(data) {
+  if (data instanceof Blob) return prepareImage(data);
+  const form = new FormData();
+  const uploads = [];
+  for (const [key, value] of data) {
+    if (typeof value === 'string') form.set(key, value);
+    else if (/^file[0-8]?$/.test(key)) uploads.push([key.slice(4), value]);
+  }
+  if (!uploads.length) return Object.fromEntries(form);
+  // Process one full-size bitmap at a time, especially on mobile devices.
+  for (const [suffix, source] of uploads) {
+    if (source.type === 'video/mp4' || source.type === 'video/webm') {
+      const poster = data.get('thumb' + suffix);
+      if (!source.size || source.size > 20 * MiB) throw Error('视频不能为空或超过 20 MB。');
+      if (!(poster instanceof Blob) || !poster.size || poster.size > MiB || !['image/webp','image/jpeg'].includes(poster.type)) {
+        throw Error('未能生成视频封面，请重新选择视频。');
+      }
+      form.set('file' + suffix, source, source.type === 'video/mp4' ? 'full.mp4' : 'full.webm');
+      form.set('thumb' + suffix, poster, poster.type === 'image/jpeg' ? 'thumb.jpg' : 'thumb.webp');
+    } else await prepareImage(source, form, suffix);
+    // Reserve room for multipart headers without buffering another copy.
+    let bytes = 0;
+    for (const value of form.values()) bytes += typeof value === 'string' ? new Blob([value]).size : value.size;
+    if (bytes > 22 * MiB) throw Error('处理后的文件和预览图合计过大，请压缩或分次添加，每次最多 22 MB。');
+  }
+  return form;
 }
 
 async function request(endpoint, method, data, token) {

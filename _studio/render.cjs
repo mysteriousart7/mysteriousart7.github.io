@@ -16,17 +16,25 @@ function card(work, index, author) {
   const date = workDate(work);
   const stamp = date ? `<time datetime="${date}">${date.replaceAll('-', '.')}</time>` : '';
   const mockup = isPlacementMockup(work) ? 'AI 上身效果图' : '';
-  const label = [`查看《${title}》原图`, mockup, '纹身师' + name, caption, date].filter(Boolean).join('，');
+  const media = (Array.isArray(work.media) ? work.media : [work]).slice(0, 9)
+    .filter(m => safeImage(m.image) && safeImage(m.thumb))
+    .map(m => ({ type: m.type === 'video' ? 'video' : 'image', image: m.image, thumb: m.thumb }));
+  const hasVideo = media.some(m => m.type === 'video');
+  const isSet = media.length > 1 || hasVideo;
+  const mediaAttrs = isSet ? ` data-cover-type="${media[0].type}" data-media="${text(JSON.stringify(media))}"` : '';
+  const mediaLabel = hasVideo ? (media.length > 1 ? '含视频' : '视频') : (isSet ? '组图' : '');
+  const label = [`查看《${title}》${mediaLabel || '原图'}`, mockup, '纹身师' + name, caption, date].filter(Boolean).join('，');
   const srcset = (work.srcset || '').split(',').map(part => {
     const [url, size] = part.trim().split(/\s+/);
     return imagePath(url) && /^\d+w$/.test(size) ? imagePath(url) + ' ' + size : '';
   }).filter(Boolean).join(', ');
   const lazy = index >= 2 && !(work.kind === 'photo' && index < 6 && work.thumb?.startsWith('https://'));
-  return `<a class="piece" href="${imagePath(work.image)}" data-work-id="${text(work.id)}" data-artist-id="${text(work.artistId)}" aria-label="${label}" style="--ratio:${ratio}">
+  return `<a class="piece" href="${imagePath(work.image)}" data-work-id="${text(work.id)}" data-artist-id="${text(work.artistId)}"${mediaAttrs} aria-label="${label}" style="--ratio:${ratio}">
     <span class="thumb"><img src="${imagePath(work.thumb) || imagePath(work.image)}"${srcset ? ' srcset="' + srcset + '" sizes="(max-width: 900px) 43vw, min(21vw, 400px)"' : ''}
       width="${Number(width)}" height="${Number(height)}" loading="${lazy ? 'lazy' : 'eager'}"
       decoding="async" alt="${text(work.description)}">
       ${mockup ? '<span class="work-mockup" aria-hidden="true">' + mockup + '</span>' : ''}
+      ${mediaLabel ? '<span class="media-kind" aria-hidden="true">' + mediaLabel + '</span>' : ''}
       <svg class="icon" aria-hidden="true"><use href="#icon-view"/></svg></span>
     <span class="work-copy">
       <span class="work-heading"><strong>${title}</strong><span class="work-artist">${name}</span></span>

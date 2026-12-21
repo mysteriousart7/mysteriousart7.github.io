@@ -38,8 +38,21 @@ function flag(value: unknown) {
   return value === true || value === 'true';
 }
 
-export function admin(account: Account) {
+export function isOwner(account: Account) {
   return account.role === 'admin' && account.artist_id === 'yuqi' && account.username === 'admin';
+}
+
+export function admin(account: Account) {
+  return isOwner(account) || (account.role === 'admin' && account.artist_id !== 'yuqi' &&
+    !!account.username && !['admin', 'yuqi'].includes(account.username));
+}
+
+export function validateRole(actor: Account, profile: Artist, input: Fields) {
+  check(isOwner(actor), 403, '只有店主能设置管理员。');
+  check(profile.id !== actor.artist_id, 403, '不能修改店主权限。');
+  check(input.role === 'artist' || input.role === 'admin', 400, '请选择有效的账号权限。');
+  check(profile.active || input.role === 'artist', 409, '请先启用这位纹身师的账号。');
+  return input.role;
 }
 
 export function authorize(account: Account, artistId: string) {
@@ -68,10 +81,27 @@ export function profileView(row: Artist, account?: Account | null): Fields {
   return { ...result, active: row.active, username: account?.username ?? '', role: account && admin(account) ? 'admin' : 'artist' };
 }
 
+const itemKeys = ['image', 'thumb', 'srcset', 'width', 'height'];
+
+// Old single-picture works need no database rewrite. Never copy full work
+// metadata or client-provided URLs into a new media entry.
+export function workItems(content: Fields, stored = false): Fields[] {
+  const items = Array.isArray(content.media) ? content.media : [content];
+  const keys = stored ? [...itemKeys, 'cover', 'coverSmall'] : itemKeys;
+  return items.map(item => ({
+    ...pick(item, keys), type: item.type === 'video' ? 'video' : 'image',
+  }));
+}
+
 export function workView(row: Work, internal: boolean): Fields {
-  const keys = [...Object.keys(workLimits), 'image', 'thumb', 'srcset', 'width', 'height', 'featured'];
-  if (internal) keys.push('consent', 'createdAt', 'updatedAt');
-  return { ...pick(row.content, keys), id: row.id, artistId: row.artist_id, kind: row.kind, status: row.status };
+  const keys = Object.keys(workLimits);
+  if (internal) keys.push('createdAt', 'updatedAt');
+  const media = workItems(row.content);
+  return {
+    ...pick(row.content, keys), ...media[0], ...(Array.isArray(row.content.media) ? { media } : {}),
+    ...(internal ? { mediaVersion: String(row.version) } : {}),
+    id: row.id, artistId: row.artist_id, kind: row.kind, status: row.status,
+  };
 }
 
 export function editProfile(row: Artist, input: Fields, actor: Account) {
@@ -85,7 +115,7 @@ export function editProfile(row: Artist, input: Fields, actor: Account) {
   editFields(profile, input, profileLimits);
   if ('available' in input) profile.available = flag(input.available);
   const active = 'active' in input ? flag(input.active) : row.active;
-  check(active === row.active || (admin(actor) && actor.artist_id !== row.id), 403, '无权变更此账号的启用状态。');
+  check(active === row.active || (admin(actor) && actor.artist_id !== row.id && row.id !== 'yuqi'), 403, '无权变更此账号的启用状态。');
   return { name, active, profile };
 }
 
@@ -99,9 +129,8 @@ export function editWork(old: Work | null, input: Fields, actor: Account) {
   check(['draft', 'published', 'archived', 'trash'].includes(status), 400, '作品状态无效。');
   check(old?.status !== 'trash' || ['draft', 'trash'].includes(status), 400, '请先将作品恢复为草稿。');
   const now = new Date().toISOString();
-  const content: Fields = old ? { ...old.content } : { createdAt: now, consent: false, featured: false };
+  const content: Fields = old ? { ...old.content } : { createdAt: now, date: now.slice(0, 10) };
   editFields(content, input, workLimits);
-  for (const key of ['consent', 'featured']) if (key in input) content[key] = flag(input[key]);
   if (content.date) {
     const date = String(content.date);
     check(/^\d{4}-\d{2}-\d{2}$/.test(date) && Number.isFinite(Date.parse(date)) &&
@@ -109,7 +138,6 @@ export function editWork(old: Work | null, input: Fields, actor: Account) {
   }
   if (status === 'published') {
     check(content.title && content.description && content.placement, 400, '发布前请填写名称、简介和部位。');
-    check(kind !== 'photo' || content.consent === true, 400, '请确认已经获得顾客的展示授权。');
   }
   content.updatedAt = now;
   return { artist_id, kind, status, content };

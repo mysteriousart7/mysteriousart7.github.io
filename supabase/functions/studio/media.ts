@@ -1,8 +1,9 @@
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.99.0';
-import { check, type Artist, type Fields, type Work } from './model.ts';
+import { check, type Artist, type Fields, type Work, workItems } from './model.ts';
+import { mediaPlan, validateVideo } from './media-plan.ts';
 
 const marker = 'storage:';
-const storedPath = /^storage:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/(?:full|thumb|avatar|cover-small|cover)\.(?:jpg|webp))$/;
+const storedPath = /^storage:([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\/(?:(?:full|thumb|avatar|cover-small|cover)\.(?:jpg|webp)|full\.(?:mp4|webm)))$/;
 const pathOf = (value: unknown) => typeof value === 'string' && value.match(storedPath)?.[1] || '';
 const mb = 1024 * 1024;
 export type CoverRow = Omit<Work, 'version'> & { artist: Pick<Artist, 'id' | 'name' | 'active'> };
@@ -36,18 +37,28 @@ export function galleryView(artists: Fields[], works: Fields[], baseUrl: string)
     const avatar = source ? base + 'artist/' + artist.id + '/avatar?v=' + source.folder : local ? artist.avatar : '';
     return { ...artist, avatar };
   });
+  function publicItem(item: Fields, id: unknown): Fields | null {
+    const source = gallerySource(item);
+    const { width, height } = item;
+    if (source) {
+      const path = base + 'work/' + id;
+      const type = /\.(mp4|webm)$/.test(source.full) ? 'video' : 'image';
+      return { type, width, height, image: path + '/full?v=' + source.folder, thumb: path + '/thumb?v=' + source.folder, srcset: '' };
+    }
+    if (typeof item.image === 'string' && /^\/images\/[\w-]+\/(?:photos|designs)\/[\w-]+\.(?:jpe?g|webp|png)$/i.test(item.image)
+      && typeof item.thumb === 'string' && localPreview.test(item.thumb)) {
+      const srcset = typeof item.srcset === 'string' ? item.srcset.split(',').map(part => part.trim())
+        .filter(part => /^\/assets\/previews\/[\w-]+\.webp \d+w$/.test(part)).join(', ') : '';
+      return { type: 'image', image: item.image, thumb: item.thumb, width, height, srcset };
+    }
+    return null;
+  }
   const entries: Fields[] = [];
   for (const work of works) {
-    const source = gallerySource(work);
-    if (source) {
-      const path = base + 'work/' + work.id;
-      entries.push({ ...work, image: path + '/full?v=' + source.folder, thumb: path + '/thumb?v=' + source.folder, srcset: '' });
-    } else if (typeof work.image === 'string' && /^\/images\/[\w-]+\/(?:photos|designs)\/[\w-]+\.(?:jpe?g|webp|png)$/i.test(work.image)
-      && typeof work.thumb === 'string' && localPreview.test(work.thumb)) {
-      const srcset = typeof work.srcset === 'string' ? work.srcset.split(',').map(part => part.trim())
-        .filter(part => /^\/assets\/previews\/[\w-]+\.webp \d+w$/.test(part)).join(', ') : '';
-      entries.push({ ...work, srcset });
-    }
+    const { media, ...fields } = work;
+    const items = workItems(work).map(item => publicItem(item, work.id));
+    if (!items.length || items.some(item => !item)) continue;
+    entries.push({ ...fields, ...items[0], ...(Array.isArray(media) ? { media: items } : {}) });
   }
   return { artists: profiles, works: entries };
 }
@@ -119,7 +130,7 @@ async function dimensions(blob: Blob, maxSide: number) {
   return { width, height };
 }
 
-export function media(client: SupabaseClient) {
+export function media(client: SupabaseClient, fetchFile: (url: string, init: RequestInit) => Promise<Response> = fetch) {
   const bucket = client.storage.from('studio-media');
 
   async function remove(...values: unknown[]) {
@@ -132,9 +143,10 @@ export function media(client: SupabaseClient) {
   }
 
   async function upload(folder: string, label: string, file: Blob) {
-    const path = folder + '/' + label + (file.type === 'image/jpeg' ? '.jpg' : '.webp');
+    const ext = file.type === 'image/jpeg' ? 'jpg' : file.type.split('/')[1];
+    const path = folder + '/' + label + '.' + ext;
     const { error } = await bucket.upload(path, file, { contentType: file.type, upsert: false });
-    check(!error, 502, '图片上传失败，请稍后重试。');
+    check(!error, 502, '文件上传失败，请稍后重试。');
     return marker + path;
   }
 
@@ -145,10 +157,13 @@ export function media(client: SupabaseClient) {
 
   async function work(input: Fields) {
     const { file, thumb, coverSmall, cover } = input;
-    check(file instanceof Blob && thumb instanceof Blob, 400, '请同时提交作品原图和缩略图。');
-    const size = await dimensions(file, 16383);
-    check(size.width === Number(input.width) && size.height === Number(input.height), 400, '原图尺寸不匹配。');
-    await dimensions(thumb, 640);
+    check(file instanceof Blob && thumb instanceof Blob, 400, '请同时提交作品文件和预览图。');
+    check(thumb.size <= mb, 413, '预览图不能超过 1 MB。');
+    const posterSize = await dimensions(thumb, 640);
+    const video = file.type.startsWith('video/');
+    const size = video ? posterSize : await dimensions(file, 16383);
+    if (video) await validateVideo(file);
+    else check(size.width === Number(input.width) && size.height === Number(input.height), 400, '原图尺寸不匹配。');
     if ('coverSmall' in input) {
       check(coverSmall instanceof Blob && coverSmall.size <= mb, 400, '小封面请提交不超过 1 MB 的图片。');
       await dimensions(coverSmall, 1440);
@@ -159,7 +174,7 @@ export function media(client: SupabaseClient) {
     }
     const folder = crypto.randomUUID();
     // Explicitly clear both by default when an older editor replaces a photo.
-    const uploaded: Fields = { ...size, srcset: '', coverSmall: '', cover: '' };
+    const uploaded: Fields = { ...size, type: video ? 'video' : 'image', srcset: '', coverSmall: '', cover: '' };
     try {
       uploaded.image = await upload(folder, 'full', file);
       uploaded.thumb = await upload(folder, 'thumb', thumb);
@@ -174,6 +189,33 @@ export function media(client: SupabaseClient) {
 
   async function removeWork(content: Fields) {
     await remove(content.image, content.thumb, content.coverSmall, content.cover);
+  }
+
+  async function prepareWork(input: Fields, old: Work | null) {
+    const plan = mediaPlan(input, old);
+    if (!plan) return null;
+    const added: Fields[] = [], items: Fields[] = [];
+    const rollback = () => Promise.all(added.map(removeWork));
+    try {
+      for (const slot of plan) {
+        if ('keep' in slot) items.push(slot.keep);
+        else {
+          const item = await work(slot.upload);
+          added.push(item);
+          items.push(item);
+        }
+      }
+    } catch (error) {
+      await rollback();
+      throw error;
+    }
+    const previous = old ? workItems(old.content, true) : [];
+    const removed = previous.filter(item => !items.some(kept => item.image === kept.image));
+    return {
+      patch: { ...items[0], media: items },
+      rollback,
+      cleanup: () => Promise.all(removed.map(removeWork)),
+    };
   }
 
   async function stream(path: string, headers: Headers) {
@@ -193,10 +235,46 @@ export function media(client: SupabaseClient) {
     return stream(path, headers);
   }
 
-  async function streamWork(row: CoverRow | undefined, size: 'full' | 'thumb', version: string | null, headers: Headers) {
-    const source = row && published(row) && gallerySource(row.content);
-    check(source && source.folder === version, 404, '未找到作品。');
-    return stream(source[size], headers);
+  // Forward just one byte range to Storage for mobile playback and seeking.
+  // Neither the signed URL nor upstream credentials or redirects reach the visitor.
+  async function streamFile(path: string, headers: Headers, range: string | null, head: boolean) {
+    check(!range || /^bytes=(?:\d{1,15}-\d{0,15}|-\d{1,15})$/.test(range), 416, '文件请求范围无效。');
+    const { data, error } = await bucket.createSignedUrl(path, 60);
+    check(!error && data?.signedUrl, 404, '未找到作品文件。');
+    const upstream = await fetchFile(data.signedUrl, {
+      method: head ? 'HEAD' : 'GET', redirect: 'error', headers: range && !head ? { Range: range } : {},
+    });
+    const responseHeaders = new Headers(headers);
+    const type = path.endsWith('.mp4') ? 'video/mp4' : path.endsWith('.webm') ? 'video/webm'
+      : path.endsWith('.webp') ? 'image/webp' : 'image/jpeg';
+    responseHeaders.set('content-type', type);
+    responseHeaders.set('cache-control', 'no-store');
+    responseHeaders.set('x-content-type-options', 'nosniff');
+    responseHeaders.set('accept-ranges', 'bytes');
+    for (const name of ['content-length', 'content-range']) {
+      const value = upstream.headers.get(name);
+      if (value) responseHeaders.set(name, value);
+    }
+    if (upstream.status !== 200 && upstream.status !== 206) {
+      await upstream.body?.cancel();
+      check(upstream.status === 416, 404, '未找到作品文件。');
+      responseHeaders.delete('content-length');
+      return new Response(null, { status: 416, headers: responseHeaders });
+    }
+    return new Response(head ? null : upstream.body, { status: upstream.status, headers: responseHeaders });
+  }
+
+  async function streamWork(row: CoverRow | undefined, size: 'full' | 'thumb', version: string | null, headers: Headers,
+    range: string | null = null, head = false) {
+    check(row && published(row) && version, 404, '未找到作品。');
+    const source = workItems(row.content).map(gallerySource).find(item => item?.folder === version);
+    check(source, 404, '未找到作品。');
+    const path = source[size];
+    if (range || /\.(mp4|webm)$/.test(path)) return streamFile(path, headers, range, head);
+    const response = await stream(path, headers);
+    if (!head) return response;
+    await response.body?.cancel();
+    return new Response(null, { headers: response.headers });
   }
 
   async function streamAvatar(row: Pick<Artist, 'active' | 'profile'> | null, version: string | null, headers: Headers) {
@@ -206,7 +284,8 @@ export function media(client: SupabaseClient) {
   }
 
   async function sign(rows: Fields[]) {
-    const refs = rows.flatMap(row => ['avatar', 'image', 'thumb'].map(key => ({ row, key, path: pathOf(row[key]) })))
+    const targets = rows.flatMap(row => Array.isArray(row.media) ? [row, ...row.media as Fields[]] : [row]);
+    const refs = targets.flatMap(row => ['avatar', 'image', 'thumb'].map(key => ({ row, key, path: pathOf(row[key]) })))
       .filter(ref => ref.path);
     const paths = [...new Set(refs.map(ref => ref.path))];
     if (!paths.length) return;
@@ -215,5 +294,5 @@ export function media(client: SupabaseClient) {
     const urls = new Map(data.map(item => [item.path, item.signedUrl]));
     for (const { row, key, path } of refs) row[key] = urls.get(path) || '';
   }
-  return { avatar, work, sign, remove, removeWork, streamCover, streamWork, streamAvatar };
+  return { avatar, work, prepareWork, sign, remove, removeWork, streamCover, streamWork, streamAvatar };
 }

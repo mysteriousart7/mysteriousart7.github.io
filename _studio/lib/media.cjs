@@ -7,7 +7,6 @@ const { execFile } = require('node:child_process');
 const { promisify } = require('node:util');
 const sharp = require('sharp');
 const { InputError, check, canManage } = require('./store.cjs');
-const { coverPhoto } = require('../../scripts/page-data.cjs');
 const { preview } = require('../../scripts/preview.cjs');
 
 const run = promisify(execFile);
@@ -70,25 +69,57 @@ async function decode(input, directory, avatar, photo) {
   }
 }
 
+async function decodeVideo(input, { type, poster }) {
+  const mp4 = type === 'video/mp4' && input.length >= 16 && input.toString('latin1', 4, 8) === 'ftyp' &&
+    /^(isom|iso[1-9]|mp4[12]|avc1|M4V |MSNV|dash)$/.test(input.toString('latin1', 8, 12));
+  const webm = type === 'video/webm' && input.length >= 12 && input.readUInt32BE() === 0x1a45dfa3 &&
+    input.subarray(4, 4096).includes('webm');
+  check(mp4 || webm, 400, '视频格式无效，请上传 MP4 或 WebM。');
+  check(poster && ['image/jpeg', 'image/webp'].includes(poster.type) && poster.size && poster.size <= 1024 * 1024,
+    400, '请提供不超过 1 MB 的视频封面。');
+  try {
+    const source = sharp(Buffer.from(await poster.arrayBuffer()), { ...options, limitInputPixels: 640 * 640 });
+    const meta = await source.metadata();
+    const { width, height } = meta.autoOrient;
+    check('image/' + meta.format === poster.type && (!meta.pages || meta.pages === 1) &&
+      width > 0 && height > 0 && Math.max(width, height) <= 640, 400, '视频封面应为最长边不超过 640 像素的静态图片。');
+    const thumb = await source.autoOrient().webp({quality: 82}).toBuffer();
+    const files = new Map([[mp4 ? 'full.mp4' : 'full.webm', input], ['thumb.webp', thumb]]);
+    return { files, width, height };
+  } catch (error) {
+    if (error instanceof InputError) throw error;
+    throw new InputError(400, '无法读取视频封面。');
+  }
+}
+
 // The database is the access list. Knowing a media URL is never authorization.
 function mayRead(data, user, url) {
   const owns = id => canManage(user, id);
   const visible = id => data.artists.some(a => a.id === id && a.active);
+  const matches = item => item.image === url || item.thumb === url || item.cover === url || item.coverSmall === url ||
+    item.srcset?.split(',').some(v => v.trim().split(/\s/)[0] === url);
   if (data.artists.some(a => a.avatar === url && (a.active || owns(a.id)))) return true;
   return data.works.some(w =>
     (owns(w.artistId) || (w.status === 'published' && visible(w.artistId))) &&
-    (w.image === url || w.thumb === url || w.srcset?.split(',').some(v => v.trim().split(/\s/)[0] === url) ||
-      (w.kind === 'photo' && [coverPhoto(w).image, coverPhoto(w).small].includes(url))));
+    (matches(w) || w.media?.some(matches)));
 }
 
 function createMedia(directory) {
   const root = path.join(directory, 'media');
   let processing = 0;
-  async function save(input, avatar = false, photo = false) {
+  async function saveItem(file, poster, photo) {
+    check(file.size && file.size <= maxBytes, 413, '文件不能为空或超过 20 MB。');
+    const video = file.type.startsWith('video/');
+    check(video || !poster, 400, '照片无需单独提交视频封面。');
+    const input = Buffer.from(await file.arrayBuffer());
+    const saved = await save(input, false, photo, video ? { type: file.type, poster } : null);
+    return { ...saved, type: video ? 'video' : 'image' };
+  }
+  async function save(input, avatar = false, photo = false, video) {
     check(processing < 3, 429, '正在处理其他图片，请稍后重试。');
     processing++;
     try {
-      const { files, width, height } = await decode(input, directory, avatar, photo);
+      const { files, width, height } = video ? await decodeVideo(input, video) : await decode(input, directory, avatar, photo);
       const id = randomUUID();
       const folder = path.join(root, id);
       await fs.mkdir(folder, { mode: 0o700, recursive: true });
@@ -110,11 +141,11 @@ function createMedia(directory) {
 
   async function remove(url) {
     // Replacing an upload must never alter any of the original site assets.
-    const id = url?.match(/^\/media\/([a-f0-9-]{36})\/full\.(?:jpg|webp)$/)?.[1];
+    const id = url?.match(/^\/media\/([a-f0-9-]{36})\/full\.(?:jpg|webp|mp4|webm)$/)?.[1];
     if (id) await fs.rm(path.join(root, id), { recursive: true, force: true })
       .catch(() => console.warn('未能清理旧图片，请检查本地磁盘权限。'));
   }
-  return { save, remove };
+  return { save, saveItem, remove };
 }
 
 module.exports = { createMedia, mayRead, maxBytes };

@@ -37,7 +37,7 @@ function seed() {
     return {
       id, artistId,
       title, description: card.match(/alt="([^"]*)"/)[1], kind, placement,
-      style: '', color: '', size: '', date, featured: false, consent: false, status: 'published',
+      style: '', color: '', size: '', date, status: 'published',
       image, thumb, srcset: '',
       width: Number(width), height: Number(height), createdAt: timestamp, updatedAt: timestamp
     };

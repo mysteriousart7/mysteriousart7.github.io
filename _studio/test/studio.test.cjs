@@ -70,14 +70,14 @@ async function fixture(t) {
       if (setCookie) cookie = setCookie.split(';')[0];
       const type = res.headers.get('content-type') || '';
       const result = type.includes('application/json') ? await res.json()
-        : type.startsWith('image/') ? Buffer.from(await res.arrayBuffer()) : await res.text();
+        : /^(image|video)\//.test(type) ? Buffer.from(await res.arrayBuffer()) : await res.text();
       const valid = expected === 'ok' ? res.ok : expected.includes(res.status);
       assert.ok(valid, method + ' ' + path + ' → ' + res.status + ' ' + (result?.error || ''));
       return result;
     };
   }
   await start();
-  return { client, restart: start, dir };
+  return { client, restart: start, dir, origin };
 }
 
 async function photo(path, type) {
@@ -207,9 +207,10 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
     assert.ok(Buffer.isBuffer(await artist(url)));
   }
   const fields = { title: '林中听风测试', description: '墨线穿过<枝叶>。', placement: '手臂' };
-  await artist(path, 'PATCH', { status: 'published', consent: true }, [400, 422]);
-  await artist(path, 'PATCH', { ...fields, status: 'published', consent: false }, [400, 422]);
-  await artist(path, 'PATCH', { ...fields, status: 'published', consent: true });
+  await artist(path, 'PATCH', { status: 'published' }, [400, 422]);
+  const { work: published } = await artist(path, 'PATCH', { ...fields, status: 'published' });
+  assert.equal(published.consent, undefined);
+  assert.equal(published.featured, undefined);
   for (const page of ['/photos.html', '/portfolio.html', '/portfolio.html?artist=' + profile.id]) {
     const html = await guest(page);
     assert.ok(html.includes(fields.title) && html.includes('墨线穿过&lt;枝叶&gt;。'));
@@ -268,4 +269,120 @@ test('PNG 和 WebP 可生成缩略图，伪装成图片的文本被拒绝', asyn
   invalid.set('status', 'draft');
   invalid.set('kind', 'photo');
   await admin('/api/works', 'POST', invalid, [400, 415, 422]);
+});
+
+test('一件作品可混合多图和视频，发布后支持分段播放，隐藏时整组不可访问', async t => {
+  const { client, origin, dir, restart } = await fixture(t);
+  const admin = client(), guest = client();
+  await admin('/api/login', 'POST', owner);
+  const form = new FormData();
+  const image = new Blob([await readFile(join(root, 'assets/fan.png'))], { type: 'image/png' });
+  const poster = new Blob([await sharp(await image.arrayBuffer()).resize(48, 36).jpeg().toBuffer()], { type: 'image/jpeg' });
+  // Container headers exercise format validation, byte preservation and seeking.
+  const mp4 = Buffer.from('000000186674797069736f6d0000020069736f6d6d703432', 'hex');
+  const webm = Buffer.from('1a45dfa39f428681014282847765626d', 'hex');
+  form.set('mediaOrder', JSON.stringify(['new:0', 'new:1', 'new:2', 'new:3']));
+  form.set('file0', image, 'one.png');
+  form.set('file1', new Blob([mp4], { type: 'video/mp4' }), 'two.mp4');
+  form.set('thumb1', poster, 'thumb.jpg');
+  form.set('file2', image, 'three.png');
+  form.set('file3', new Blob([webm], { type: 'video/webm' }), 'four.webm');
+  form.set('thumb3', poster, 'thumb.jpg');
+  form.set('title', '多图作品');
+  form.set('description', '多角度展示。');
+  form.set('placement', '手臂');
+  form.set('artistId', 'zhimo');
+  const { work } = await admin('/api/works', 'POST', form);
+  const path = '/api/works/' + work.id;
+  assert.deepEqual(work.media.map(item => item.type), ['image', 'video', 'image', 'video']);
+  assert.equal(work.image, work.media[0].image);
+  const clock = new Date(work.createdAt);
+  const today = [clock.getFullYear(), String(clock.getMonth()+1).padStart(2, '0'), String(clock.getDate()).padStart(2, '0')].join('-');
+  assert.equal(work.date, today);
+  const [, clip, third, other] = work.media;
+  assert.deepEqual([clip.width, clip.height], [48, 36]);
+  assert.deepEqual(await admin(clip.image), mp4);
+  assert.deepEqual(await admin(other.image), webm);
+  for (const item of work.media) {
+    await guest(item.image, 'GET', null, [404]);
+    await guest(item.thumb, 'GET', null, [404]);
+  }
+  const reordered = { mediaOrder: JSON.stringify(['old:1','old:2','old:3']), mediaVersion: work.mediaVersion };
+  await admin(path, 'PATCH', { mediaOrder: reordered.mediaOrder }, [409]);
+  const { work: published } = await admin(path, 'PATCH', { ...reordered, status: 'published', date: '2021-08-03' });
+  assert.equal(published.date, '2021-08-03');
+  assert.equal(published.image, clip.image);
+  assert.equal(published.thumb, clip.thumb);
+  assert.notEqual(published.mediaVersion, work.mediaVersion);
+  await admin(path, 'PATCH', reordered, [409]);
+  assert.equal((await readdir(join(dir, 'media'))).length, 3);
+  await admin(work.image, 'GET', null, [404]);
+  assert.ok(Buffer.isBuffer(await guest(third.image)));
+  assert.deepEqual(await guest(other.image), webm);
+  const home = await guest('/');
+  assert.ok(home.includes(clip.thumb) && !home.includes(clip.image));
+  const publicGallery = await guest('/photos.html?artist=zhimo');
+  const selected = publicGallery.match(/<a class="piece" [^>]+>/g).filter(card => card.includes(work.id));
+  assert.equal(selected.length, 1);
+  for (const item of published.media) assert.ok(selected[0].includes(item.image) && selected[0].includes(item.thumb));
+  assert.ok(!selected[0].includes(work.image));
+  const head = await fetch(origin + clip.image, { method: 'HEAD' });
+  assert.equal(head.headers.get('content-type'), 'video/mp4');
+  assert.equal(head.headers.get('accept-ranges'), 'bytes');
+  assert.equal(head.headers.get('content-length'), String(mp4.length));
+  for (const [range, start, end] of [['0-1',0,1], ['-4',20,23], ['17-',17,23], ['1-50',1,23]]) {
+    const response = await fetch(origin + clip.image, { headers: { Range: 'bytes=' + range } });
+    assert.equal(response.status, 206);
+    assert.equal(response.headers.get('content-range'), `bytes ${start}-${end}/${mp4.length}`);
+    assert.deepEqual(Buffer.from(await response.arrayBuffer()), mp4.subarray(start, end + 1));
+  }
+  for (const range of ['100-200','7-2','-0','0-2,9-20']) {
+    const response = await fetch(origin + clip.image, { headers: { Range: 'bytes=' + range } });
+    assert.equal(response.status, 416);
+    assert.equal(response.headers.get('content-range'), 'bytes */' + mp4.length);
+  }
+  await restart();
+  await admin('/api/login', 'POST', owner);
+  const current = (await admin('/api/studio')).works.find(w => w.id === work.id);
+  assert.deepEqual(current.media, published.media);
+  const legacy = await photo('assets/fan.png', 'image/png');
+  const { work: updated } = await admin(path, 'PATCH', legacy);
+  assert.deepEqual(updated.media.slice(1), [third, other]);
+  assert.equal(updated.date, '2021-08-03');
+  await admin(clip.image, 'GET', null, [404]);
+  await guest(other.image, 'GET', null, [404]);
+  await guest(third.image, 'GET', null, [404]);
+});
+
+test('旧单图可追加媒体并重新排序，格式错误不残留文件或覆盖旧作品', async t => {
+  const { client, dir } = await fixture(t);
+  const admin = client(), guest = client();
+  await admin('/api/login', 'POST', owner);
+  const old = (await admin('/api/studio')).works[0];
+  assert.ok(old.mediaVersion);
+  const path = '/api/works/' + old.id;
+  const image = new Blob([await readFile(join(root, 'assets/fan.png'))], { type: 'image/png' });
+  for (const order of [[], ['old:0','old:0'], ['old:1'], ['new:0'], ['old:0','new:9'], ['other:0'],
+    Array.from({ length: 10 }, (_, n) => 'new:' + n)]) {
+    await admin(path, 'PATCH', { mediaVersion: old.mediaVersion, mediaOrder: JSON.stringify(order) }, [400]);
+  }
+  const form = new FormData();
+  form.set('mediaVersion', old.mediaVersion);
+  form.set('mediaOrder', JSON.stringify(['new:0','old:0','new:1']));
+  form.set('file0', image, 'one.png');
+  form.set('file1', new Blob(['not a video'], { type: 'video/mp4' }), 'invalid.mp4');
+  await admin(path, 'PATCH', form, [400]);
+  assert.deepEqual(await readdir(join(dir, 'media')), []);
+  assert.equal((await admin('/api/studio')).works[0].mediaVersion, old.mediaVersion);
+  form.delete('file1');
+  form.set('mediaOrder', JSON.stringify(['new:0','old:0']));
+  const { work } = await admin(path, 'PATCH', form);
+  assert.equal(work.media[1].image, old.image);
+  assert.ok(Buffer.isBuffer(await guest(old.image)));
+  const { work: restored } = await admin(path, 'PATCH', {
+    mediaVersion: work.mediaVersion, mediaOrder: JSON.stringify(['old:1'])
+  });
+  assert.equal(restored.thumb, old.thumb);
+  assert.deepEqual(await readdir(join(dir, 'media')), []);
+  assert.ok(Buffer.isBuffer(await guest(old.thumb)));
 });

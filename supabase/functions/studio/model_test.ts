@@ -1,8 +1,9 @@
 import {
   type Account, type Artist, type Work, InputError, admin, editProfile, editWork,
-  passwordOf, profileView, usernameOf, workView,
+  passwordOf, profileView, usernameOf, validateRole, workView,
 } from './model.ts';
 import { type CoverRow, coverSource, coverView, galleryView, media } from './media.ts';
+import { mediaPlan, validateVideo } from './media-plan.ts';
 
 const owner: Account = { artist_id: 'yuqi', role: 'admin', username: 'admin' };
 const artist: Account = { artist_id: 'zhimo', role: 'artist', username: 'zhimo' };
@@ -29,12 +30,23 @@ function rejects(status: number, action: () => unknown) {
   throw new Error('应拒绝此操作');
 }
 
-Deno.test('只有与栖的绑定账号能管理其他人，任何人都不能自行授予权限', () => {
+Deno.test('只有与栖可授予和撤销管理员，不能撤销或停用店主', () => {
   assert(admin(owner));
   assert(!admin({ ...owner, username: 'yuqi' }));
   assert(!admin({ ...owner, artist_id: 'zhimo' }));
   assert(!admin({ ...owner, role: 'artist' }));
-  assert(!admin({ ...artist, role: 'admin' }));
+  const manager = { ...artist, role: 'admin' };
+  assert(admin(manager));
+  assert(validateRole(owner, row, { role: 'admin' }) === 'admin');
+  assert(validateRole(owner, row, { role: 'artist' }) === 'artist');
+  rejects(400, () => validateRole(owner, row, { role: 'owner' }));
+  rejects(403, () => validateRole(artist, row, { role: 'admin' }));
+  rejects(403, () => validateRole(manager, row, { role: 'artist' }));
+  rejects(403, () => validateRole(owner, { ...row, id: 'yuqi' }, { role: 'artist' }));
+  rejects(409, () => validateRole(owner, { ...row, active: false }, { role: 'admin' }));
+  rejects(403, () => editProfile({ ...row, id: 'yuqi' }, { active: false }, manager));
+  assert(editWork(null, { artistId: 'uu' }, manager).artist_id === 'uu');
+  assert(profileView(row, manager).role === 'admin');
   rejects(403, () => editProfile(row, { role: 'admin' }, artist));
   rejects(403, () => editProfile(row, { active: false }, artist));
   rejects(403, () => editProfile({ ...row, id: 'yuqi' }, { active: false }, owner));
@@ -47,14 +59,19 @@ Deno.test('公开数据只列出展示字段，更新表单不能覆盖存储路
   const view = profileView(row);
   assert(view.bio === '西安' && !('email' in view || 'role' in view || 'active' in view));
   assert(!('consent' in workView(photo, false)));
-  assert(workView(photo, true).consent === false);
+  assert(!('mediaVersion' in workView(photo, false)));
+  assert(workView(photo, true).mediaVersion === '1');
   assert(editWork(photo, { image: 'storage:other' }, artist).content.image === photo.content.image);
   rejects(403, () => editProfile(row, { avatar: 'storage:other' }, artist));
 });
 
-Deno.test('发布实拍需要展示授权，回收站作品需要先恢复草稿', () => {
-  const publish = { status: 'published', consent: 'true' };
-  rejects(400, () => editWork(photo, { status: 'published' }, artist));
+Deno.test('发布实拍无需旧勾选项且不篡改历史记录，新作品默认今天，回收站作品先恢复草稿', () => {
+  const publish = { status: 'published' };
+  const fresh = editWork(null, { consent: true, featured: true }, artist).content;
+  assert(fresh.date === String(fresh.createdAt).slice(0, 10));
+  assert(!('consent' in fresh || 'featured' in fresh));
+  assert(editWork(photo, { ...publish, consent: 'true' }, artist).content.consent === false);
+  assert(editWork(null, { date: '2024-02-29' }, artist).content.date === '2024-02-29');
   rejects(400, () => editWork(photo, { ...publish, placement: '' }, artist));
   rejects(400, () => editWork(photo, { ...publish, date: '2025-02-29' }, artist));
   rejects(400, () => editWork({ ...photo, status: 'trash' }, publish, artist));
@@ -216,4 +233,126 @@ Deno.test('换图清空旧封面，校验尺寸后上传，任一失败清理本
   const legacy = { ...published.content, ...await files.work(pair) };
   assert(objects.size === 2 && legacy.cover === '' && legacy.coverSmall === '');
   assert(coverSource({ ...published, content: legacy })?.large?.endsWith('/thumb.jpg'));
+});
+
+const poster = new Blob([new Uint8Array([255, 216, 255, 192, 0, 8, 8, 0, 48, 0, 36, 1])], { type: 'image/jpeg' });
+const clip = new Blob([new Uint8Array([0, 0, 0, 24]), 'ftypisom', new Uint8Array(12)], { type: 'video/mp4' });
+const mixed = {
+  mediaOrder: '["new:1","new:0"]',
+  file0: poster, thumb0: poster, width0: '36', height0: '48',
+  file1: clip, thumb1: poster,
+};
+
+Deno.test('作品媒体只引用本版本内的项目，拒绝无效顺序、伪造格式和不完整上传', async () => {
+  assert(mediaPlan({ title: '新标题' }, photo) === null);
+  const old = { mediaOrder: '["old:0"]', mediaVersion: '1' };
+  const entry = mediaPlan(old, photo)?.[0];
+  assert(entry && 'keep' in entry && entry.keep.image === photo.content.image);
+  rejects(409, () => mediaPlan({ ...old, mediaVersion: '2' }, photo));
+  rejects(409, () => mediaPlan({ mediaOrder: old.mediaOrder }, photo));
+  rejects(400, () => mediaPlan(old, null));
+  for (const mediaOrder of ['[]', 'not json', '{}', '["old:1"]', '["old:0","old:0"]',
+    '["old:-1"]', '["new:1"]', '["new:0"]', '["https://example.test/"]', '["old:0","new:0"]']) {
+    rejects(400, () => mediaPlan({ ...old, mediaOrder }, photo));
+  }
+  rejects(400, () => mediaPlan({ ...mixed, mediaOrder: '["new:1"]' }, null));
+  rejects(400, () => mediaPlan({ ...mixed, file: clip }, null));
+  rejects(400, () => mediaPlan({ ...mixed, file2: clip }, null));
+  rejects(400, () => mediaPlan({ ...mixed, thumb1: '' }, null));
+  rejects(400, () => mediaPlan({ ...mixed, mediaOrder: JSON.stringify(Array.from({ length: 10 }, (_, n) => 'new:' + n)) }, null));
+  await validateVideo(clip);
+  const ebml = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x42, 0x82, 0x84]);
+  await validateVideo(new Blob([ebml, 'webm'], { type: 'video/webm' }));
+  await rejectsAsync(400, () => validateVideo(new Blob([ebml, 'matroska'], { type: 'video/webm' })));
+  await rejectsAsync(400, () => validateVideo(new Blob([clip], { type: 'video/webm' })));
+  await rejectsAsync(400, () => validateVideo(new Blob(['0000ftypheic'], { type: 'video/mp4' })));
+  await rejectsAsync(413, () => validateVideo(new Blob([], { type: 'video/mp4' })));
+});
+
+Deno.test('图文视频一起保存、签名和公开，失败时仅回滚新增文件，换封面保留其他媒体', async () => {
+  const objects = new Set<string>();
+  let fail = true;
+  const files = media({ storage: { from: () => ({
+    upload(path: string) {
+      if (fail && objects.size === 3) return { error: true };
+      objects.add(path);
+      return { error: null };
+    },
+    remove(paths: string[]) {
+      for (const path of paths) objects.delete(path);
+      return { error: null };
+    },
+    createSignedUrls(paths: string[]) {
+      return { data: paths.map(path => ({ path, signedUrl: baseUrl + '/' + path + '?token=test' })), error: null };
+    },
+  }) } } as unknown as Parameters<typeof media>[0]);
+  await rejectsAsync(502, () => files.prepareWork(mixed, null));
+  assert(objects.size === 0);
+  fail = false;
+  const upload = (await files.prepareWork(mixed, null))!;
+  const items = upload.patch.media;
+  assert(items.length === 2 && items[0].type === 'video' && items[1].type === 'image' && objects.size === 4);
+  const saved = { ...photo, status: 'published', content: { ...photo.content, ...upload.patch } };
+  const visible = workView(saved, false);
+  assert(visible.image === items[0].image && visible.thumb === items[0].thumb && visible.type === 'video');
+  const cover = coverSource({ ...saved, artist: row });
+  assert(cover?.large?.endsWith('/thumb.jpg') && cover?.small === cover?.large);
+  const publishedView = galleryView([], [visible], baseUrl);
+  const gallery = publishedView.works[0].media as Record<string, unknown>[];
+  assert(gallery.length === 2 && gallery[0].type === 'video' && gallery[1].type === 'image');
+  assert(gallery[0].image !== gallery[1].image && gallery[0].image === publishedView.works[0].image);
+  assert(!/storage:|token=|mediaVersion|consent/.test(JSON.stringify(publishedView)));
+  const signed = workView(saved, true);
+  await files.sign([signed]);
+  assert(!JSON.stringify(signed).includes('storage:') && JSON.stringify(signed).includes('?token=test'));
+  assert(String(items[0].image).startsWith('storage:'));
+  assert(mediaPlan({ file: poster }, saved)?.length === 2);
+  const reorder = (await files.prepareWork({ mediaVersion: '1', mediaOrder: '["old:1","old:0"]' }, saved))!;
+  assert(reorder.patch.media[0].image === items[1].image);
+  await reorder.cleanup();
+  assert(objects.size === 4);
+  const rollback = (await files.prepareWork({ ...mixed, mediaVersion: '1', mediaOrder: '["new:0","old:1","new:1"]' }, saved))!;
+  assert(objects.size === 8);
+  await rollback.rollback();
+  assert(objects.size === 4);
+  const remove = (await files.prepareWork({ mediaVersion: '1', mediaOrder: '["old:1"]' }, saved))!;
+  assert(objects.size === 4);
+  await remove.cleanup();
+  assert(objects.size === 2 && objects.has(String(items[1].image).slice(8)) && objects.has(String(items[1].thumb).slice(8)));
+});
+
+Deno.test('视频按作品和版本校验，支持分段播放，撤下或移除的媒体不能访问', async () => {
+  const version = '889900ff-5555-4666-8777-888888888888';
+  const video = { type: 'video', image: 'storage:' + version + '/full.mp4', thumb: 'storage:' + version + '/thumb.jpg' };
+  const work = { ...published, content: { ...published.content, media: [published.content, video] } };
+  const files = media({ storage: { from: () => ({
+    createSignedUrl(path: string) {
+      assert(path === version + '/full.mp4' || path === folder + '/full.jpg');
+      return { data: { signedUrl: baseUrl + '/video?token=private' }, error: null };
+    },
+  }) } } as unknown as Parameters<typeof media>[0], async (_url, init) => {
+    if (init.method === 'HEAD') return new Response(null, { headers: { 'content-length': '230' } });
+    const range = new Headers(init.headers).get('range');
+    if (range === 'bytes=230-') return new Response('error', { status: 416, headers: { 'content-range': 'bytes */230' } });
+    assert(range === 'bytes=4-6');
+    return new Response('vid', { status: 206, headers: {
+      'content-range': 'bytes 4-6/230', 'content-length': '3', 'x-ignored': 'private',
+    } });
+  });
+  const headers = new Headers();
+  const response = await files.streamWork(work, 'full', version, headers, 'bytes=4-6');
+  assert(response.status === 206 && await response.text() === 'vid');
+  assert(response.headers.get('content-type') === 'video/mp4' && !response.headers.get('x-ignored'));
+  assert(response.headers.get('content-range') === 'bytes 4-6/230' && response.headers.get('accept-ranges') === 'bytes');
+  assert(response.headers.get('content-length') === '3' && response.headers.get('cache-control') === 'no-store');
+  const still = await files.streamWork(published, 'full', folder, headers, 'bytes=4-6');
+  assert(still.status === 206 && still.headers.get('content-type') === 'image/jpeg' && await still.text() === 'vid');
+  const head = await files.streamWork(work, 'full', version, headers, null, true);
+  assert(head.status === 200 && head.body === null && head.headers.get('content-length') === '230');
+  const invalid = await files.streamWork(work, 'full', version, headers, 'bytes=230-');
+  assert(invalid.status === 416 && invalid.headers.get('content-range') === 'bytes */230');
+  await rejectsAsync(416, () => files.streamWork(work, 'full', version, headers, 'bytes=1-2,4-6'));
+  for (const bad of [published, { ...work, status: 'draft' }, { ...work, artist: { ...row, active: false } }]) {
+    await rejectsAsync(404, () => files.streamWork(bad, 'full', version, headers));
+  }
 });

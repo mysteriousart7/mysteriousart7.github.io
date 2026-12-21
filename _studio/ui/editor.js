@@ -2,6 +2,97 @@ import { $, api, cloudMode, panel, escape as esc, icon, field, feedback, closeBu
   showPanel, formAction, notify, showError, accepted, validateFile } from './common.js';
 
 const placements = ['手臂','前臂','臂弯','花臂','肩部','后背','前胸','腰部','大腿','小腿','脚踝','手腕'];
+const MiB = 1024 * 1024;
+const maxItems = 9;
+
+function today(date = new Date()) {
+  return [date.getFullYear(), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-');
+}
+
+function selection(files, items) {
+  if (items.length + files.length > maxItems) throw Error('每件作品最多添加 9 张图片或视频。');
+  let bytes = items.reduce((sum, item) => sum + (item.file?.size || 0), 0);
+  return Array.from(files, file => {
+    if (!file.size || file.size > 20 * MiB) throw Error('文件不能为空，单个文件不能超过 20 MB。');
+    bytes += file.size;
+    if (bytes > 22 * MiB) throw Error('一次最多新增 22 MB 文件。可以先保存，再编辑这件作品继续添加。');
+    // Some mobile pickers only supply an extension. Never infer a different video codec.
+    const format = file.type.match(/^video\/(mp4|webm)$/i)?.[1] ||
+      (!file.type && file.name.match(/\.(mp4|webm)$/i)?.[1]);
+    if (format) {
+      const type = 'video/' + format.toLowerCase();
+      return {type:'video', file:file.type === type ? file : file.slice(0, file.size, type)};
+    }
+    if (file.type.startsWith('video/')) throw Error('请选择可在浏览器播放的 MP4 或 WebM 视频。');
+    validateFile(file);
+    return {type:'image', file};
+  });
+}
+
+// Draw a frame from the local file. No video or frame leaves the browser until save.
+async function posterFor(src) {
+  const video = document.createElement('video');
+  const canvas = document.createElement('canvas');
+  let timer;
+  try {
+    video.muted = video.playsInline = true;
+    video.preload = 'auto';
+    await new Promise((resolve, reject) => {
+      timer = setTimeout(reject, 15000);
+      video.onerror = reject;
+      video.onloadedmetadata = () => {
+        if (!video.videoWidth || !video.videoHeight) return reject();
+        if (Number.isFinite(video.duration) && video.duration > 0) {
+          video.onseeked = resolve;
+          video.currentTime = Math.min(.25, video.duration / 2);
+        } else if (video.readyState >= 2) resolve();
+        else video.onloadeddata = resolve;
+      };
+      video.src = src;
+    });
+    const scale = Math.min(1, 640 / Math.max(video.videoWidth, video.videoHeight));
+    canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+    canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+    canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .82));
+    if (!blob?.size || blob.size > MiB || blob.type !== 'image/jpeg') throw Error();
+    return blob;
+  } catch {
+    throw Error('无法读取视频画面，请将视频转为浏览器可播放的 MP4 或 WebM 后重试。');
+  } finally {
+    clearTimeout(timer);
+    video.onloadedmetadata = video.onloadeddata = video.onseeked = video.onerror = null;
+    video.removeAttribute('src');
+    video.load();
+    canvas.width = canvas.height = 0;
+  }
+}
+
+async function attachMedia(data, items, originals, work) {
+  if (!items.length) throw Error('请先选择作品图片或视频。');
+  if (items.length === originals.length && items.every((item,i) => item.old === i)) return;
+  const order = [];
+  let count = 0;
+  for (const item of items) {
+    if (!item.file) {
+      order.push('old:' + item.old);
+      continue;
+    }
+    order.push('new:' + count);
+    if (item.type === 'video') {
+      item.poster ||= await posterFor(item.image);
+      data.set('thumb' + count, item.poster, 'thumb.jpg');
+      data.set('file' + count, item.file, item.file.type === 'video/webm' ? 'full.webm' : 'full.mp4');
+    } else data.set('file' + count, item.file);
+    count++;
+  }
+  data.set('mediaOrder', JSON.stringify(order));
+  if (work.id) {
+    if (!work.mediaVersion) throw Error('未找到作品版本，请刷新工作台后重试。');
+    data.set('mediaVersion', String(work.mediaVersion));
+  }
+}
+
 function choices(label,key,value,items) {
   return `${field(label,key,value,`placeholder="选择或输入" maxlength="80" list="${key}-items"`)}
     <datalist id="${key}-items">${items.map(name=>`<option value="${name}">`).join('')}</datalist>`;
@@ -10,7 +101,7 @@ async function send(data,id) {
   if (cloudMode) {
     const status = $('.saving',panel);
     status.hidden = false;
-    status.textContent = data.has('file') ? '正在处理并上传图片…' : '正在保存…';
+    status.textContent = data.has('file0') ? '正在处理并上传…' : '正在保存…';
     try {
       const result = await api(id ? 'works/' + id : 'works', id ? 'PATCH' : 'POST', data);
       return result.work;
@@ -38,23 +129,32 @@ async function send(data,id) {
 }
 
 export function editWork(studio, existing, refresh) {
-  const work = existing || {kind:'photo', artistId:studio.user.id};
+  const work = existing || {kind:'photo', artistId:studio.user.id, date:today()};
   const published = work.status === 'published';
   const owners = Object.fromEntries(studio.artists.map(a=>[a.id,a.name]));
   showPanel(`<form id="artwork">
     <button type="submit" hidden disabled aria-hidden="true"></button>
     <div class="row modal-head"><h2 id="panel-title">${existing ? '编辑作品' : '上传作品'}</h2>
-      <span class="queue">${states[work.status] || ''}</span>${closeButton}</div>
+      <span class="queue" role="status"></span>${closeButton}</div>
     <div class="editor-body">
       <div class="media-column">
+        <div class="media-stage" hidden></div>
+        <div class="media-tools" hidden>
+          <div class="media-strip" role="group" aria-label="选择预览内容"></div>
+          <div class="media-actions">
+            <button type="button" class="icon-btn" data-move="prev" title="前移" aria-label="前移">${icon('prev')}</button>
+            <button type="button" class="icon-btn" data-move="next" title="后移" aria-label="后移">${icon('next')}</button>
+            <button type="button" data-move="first">设为封面</button>
+            <button type="button" class="delete" data-move="remove">移除</button>
+          </div>
+        </div>
         <label class="picker">
-          <input type="file" accept="${accepted}" aria-label="选择作品图片" ${existing ? '' : 'multiple'}>
-          <span class="prompt">${icon('upload')}<strong>选择作品图片</strong>
-            <small>${existing ? '点此替换' : '可多选，也可以将图片拖到这里'}</small></span>
-          <img alt="作品预览" hidden>
-          <span class="change" hidden>更换图片</span>
+          <input type="file" accept="${accepted},video/mp4,video/webm,.mp4,.webm" aria-label="添加图片或视频" multiple>
+          <span class="prompt">${icon('upload')}<strong>添加图片或视频</strong>
+            <small>可多选或拖入，第一项作为封面</small></span>
         </label>
-        <p class="hint fine">支持 JPG、PNG、WebP、AVIF、HEIC，每张最多 20 MB。自动生成缩略图。新作品默认使用文件修改日期，可在下方调整。</p>
+        <p class="hint fine">支持 JPG、PNG、WebP、AVIF、HEIC 图片及 MP4、WebM 视频。每件作品最多 9 项，单个文件最多 20 MB，每次新增合计最多 22 MB。</p>
+        <p class="hint fine video-note" hidden>视频将按原文件上传，可能包含声音和位置信息。请在上传前移除不想公开的内容。</p>
       </div>
       <div class="editor-fields grid">
         ${!existing && studio.artists.length > 1 ? `<label class="field wide"><span>所属纹身师</span><select name="artistId">${options(owners,work.artistId)}</select></label>` : ''}
@@ -74,8 +174,6 @@ export function editWork(studio, existing, refresh) {
 
           </div>
         </details>
-        <label class="check wide"><input name="featured" type="checkbox" ${work.featured ? 'checked':''}>设为精选作品</label>
-        <label class="check wide" id="consent"><input name="consent" type="checkbox" ${work.consent ? 'checked':''}>已取得顾客的照片展示授权</label>
       </div>
     </div>
     ${feedback}
@@ -92,62 +190,108 @@ export function editWork(studio, existing, refresh) {
 
   const form = $('#artwork',panel);
   const input = $('.picker input',form);
-  const zone = $('.picker',form);
-  const image = $('img',zone);
-  const queue = $('.queue',form);
-  let files = [], index = 0, url, dirty = false, dateEdited = false;
-  form.elements.date.addEventListener('input', () => { dateEdited = true; });
-  function showImage(src) {
-    $('.prompt',zone).hidden = true;
-    image.hidden = false;
-    $('.change',zone).hidden = false;
-    image.onerror = () => {
-      image.hidden = true;
-      $('.prompt',zone).hidden = false;
-      $('.prompt strong',zone).textContent = '已选图片，保存后查看';
-      $('.prompt small',zone).textContent = files[index]?.name || '';
-    };
-    image.src = src;
-  }
-  if (work.image) showImage(work.image);
-  function showFile() {
-    if (url) URL.revokeObjectURL(url);
-    url = URL.createObjectURL(files[index]);
-    showImage(url);
-    // Browser File exposes lastModified, not the filesystem creation time.
-    // Never override a date the artist entered or an existing work's date.
-    if (!existing && !dateEdited) {
-      const d = new Date(files[index].lastModified || Date.now());
-      form.elements.date.value = [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+  const zone = $('.media-column',form);
+  const stage = $('.media-stage',zone);
+  const strip = $('.media-strip',zone);
+  const tools = $('.media-tools',zone);
+  const picker = $('.picker',zone);
+  const originals = work.media?.length ? work.media : work.image ? [work] : [];
+  const items = originals.map((item,old) => ({...item, old}));
+  let current = 0, dirty = false;
+
+  function display() {
+    const item = items[current];
+    const full = items.length === maxItems;
+    $('.queue', form).textContent = [states[work.status], item && `第 ${current+1} 项，共 ${items.length} 项`].filter(Boolean).join(' · ');
+    stage.hidden = tools.hidden = !item;
+    picker.hidden = input.disabled = full;
+    picker.classList.toggle('append-media', !!item);
+    $('.prompt strong',picker).textContent = item ? '继续添加' : '添加图片或视频';
+    $('.video-note',zone).hidden = !items.some(entry => entry.file && entry.type === 'video');
+    $('video',stage)?.pause();
+    stage.replaceChildren();
+    strip.replaceChildren();
+    if (!item) return;
+    if (item.type === 'video') {
+      stage.innerHTML = `<video controls playsinline preload="metadata" aria-label="视频预览"
+        ${item.thumb ? 'poster="' + esc(item.thumb) + '"' : ''} src="${esc(item.image)}"></video>`;
+    } else {
+      const image = new Image();
+      image.alt = '作品预览';
+      image.onerror = () => {
+        if (image.parentNode === stage) stage.textContent = item.file ? '已选择图片，当前浏览器无法预览' : '图片暂时无法预览';
+      };
+      stage.append(image);
+      image.src = item.image;
     }
-    queue.textContent = files.length > 1 ? `第 ${index+1} / ${files.length} 张，逐张保存` : states[work.status] || '';
-    form.elements.consent.checked = false;
-    dirty = true;
+    strip.innerHTML = items.map((entry,i) => {
+      const video = entry.type === 'video';
+      const source = entry.thumb || (!video && entry.image);
+      const label = `第 ${i+1} 项，${video ? '视频' : '图片'}${!i ? '，封面' : ''}`;
+      return `<button type="button" aria-label="${label}" data-index="${i}" aria-pressed="${i===current}">
+        ${source ? '<img alt="" src="' + esc(source) + '">' : ''}
+        ${video ? '<span aria-hidden="true">▶</span>' : ''}${!i ? '<small>封面</small>' : ''}
+      </button>`;
+    }).join('');
+    const selected = strip.children[current];
+    strip.scrollLeft = selected.offsetLeft - (strip.clientWidth - selected.offsetWidth) / 2;
+    $('[data-move="prev"]',tools).disabled = current === 0;
+    $('[data-move="next"]',tools).disabled = current === items.length - 1;
+    const cover = $('[data-move="first"]',tools);
+    cover.disabled = current === 0;
+    cover.textContent = current ? '设为封面' : '当前封面';
+  }
+
+  function release(item) {
+    if (item.file) URL.revokeObjectURL(item.image);
   }
   function choose(list) {
-    if (!list.length) return;
+    if (!list.length || form.hasAttribute('aria-busy')) return;
     try {
-      const selection = existing ? [list[0]] : Array.from(list);
-      selection.forEach(validateFile);
-      if (files.length > index+1 && selection.length === 1) files[index] = selection[0];
-      else { files = selection; index = 0; }
+      const additions = selection(list,items);
+      current = items.length;
+      for (const entry of additions) items.push({...entry, image:URL.createObjectURL(entry.file)});
+      dirty = true;
       showError(form,'');
-      showFile();
+      display();
     } catch (e) { showError(form,e.message); }
     input.value = '';
   }
   input.onchange = () => choose(input.files);
-  zone.ondragover = e => {e.preventDefault(); zone.classList.add('over');};
-  zone.ondragleave = () => zone.classList.remove('over');
-  zone.ondrop = e => {e.preventDefault(); zone.classList.remove('over'); choose(e.dataTransfer.files);};
-  function showConsent() { $('#consent',form).hidden = form.elements.kind.value !== 'photo'; }
-  showConsent();
-  form.oninput = () => {dirty = true; showConsent();};
+  zone.ondragover = e => { e.preventDefault(); zone.classList.add('over'); };
+  zone.ondragleave = e => { if (!zone.contains(e.relatedTarget)) zone.classList.remove('over'); };
+  zone.ondrop = e => { e.preventDefault(); zone.classList.remove('over'); choose(e.dataTransfer.files); };
+  strip.onclick = e => {
+    const button = e.target.closest('[data-index]');
+    if (!button || form.hasAttribute('aria-busy')) return;
+    current = Number(button.dataset.index);
+    display();
+    strip.children[current].focus({preventScroll:true});
+  };
+  $('.media-actions',tools).onclick = e => {
+    const action = e.target.closest('[data-move]')?.dataset.move;
+    if (!action || form.hasAttribute('aria-busy')) return;
+    const [item] = items.splice(current,1);
+    if (action === 'remove') {
+      release(item);
+      current = Math.max(0,Math.min(current,items.length-1));
+    } else {
+      current = action === 'first' ? 0 : current + (action === 'prev' ? -1 : 1);
+      items.splice(current,0,item);
+    }
+    dirty = true;
+    showError(form,'');
+    display();
+    (strip.children[current] || input).focus({preventScroll:true});
+  };
+  display();
+  form.oninput = e => { if (e.target !== input) dirty = true; };
   panel.oncancel = e => {
     if (form.hasAttribute('aria-busy') || (dirty && !confirm('关闭将放弃尚未保存的内容，确定关闭吗？'))) e.preventDefault();
   };
   panel.onclose = () => {
-    if (url) URL.revokeObjectURL(url);
+    $('video',stage)?.pause();
+    items.forEach(release);
     panel.oncancel = panel.onclose = null;
     panel.replaceChildren();
   };
@@ -166,29 +310,19 @@ export function editWork(studio, existing, refresh) {
     }
     if (!status) return;
     if (status === 'archived' && !confirm('下架后，这件作品将从网站隐藏。确定下架吗？')) return;
-    if (!existing && !files[index]) throw Error('请先选择作品图片。');
     if (status === 'published') {
       const required = ['title','description','placement'];
       const key = required.find(k=>!data.get(k).trim());
       if (key) { form.elements[key].focus(); throw Error('发布前请填写名称、简介和部位。'); }
-      if (data.get('kind') === 'photo' && !data.has('consent')) throw Error('发布实拍前，请确认已取得顾客的照片展示授权。');
     }
-    if (files[index]) data.set('file',files[index]);
-    data.set('status',status);
-    data.set('featured',String(data.has('featured')));
-    data.set('consent',String(data.get('kind')==='photo' && data.has('consent')));
-    await send(data,work.id);
-    if (index + 1 < files.length) {
-      index++;
-      dateEdited = false;
-      for (const key of ['title','description']) form.elements[key].value = '';
-      form.elements.featured.checked = false;
-      showFile();
-      panel.scrollTop = 0;
-      form.elements.title.focus();
-      await refresh();
-    } else {
-      await complete(status==='draft' ? '已保存到草稿' : status==='archived' ? '作品已下架' : published ? '修改已保存' : '作品已发布到网站');
-    }
+    const progress = $('.saving',form);
+    progress.textContent = '正在准备文件…';
+    progress.hidden = false;
+    try {
+      await attachMedia(data, items, originals, work);
+      data.set('status', status);
+      await send(data,work.id);
+    } finally { progress.hidden = true; }
+    await complete(status==='draft' ? '已保存到草稿' : status==='archived' ? '作品已下架' : published ? '修改已保存' : '作品已发布到网站');
   });
 }

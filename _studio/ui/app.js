@@ -5,6 +5,7 @@ import { editWork } from './editor.js';
 let studio, profileId, view, filters = {};
 const links = {home:'工作台', works:'我的作品', profile:'个人资料', people:'纹身师管理', settings:'账号设置'};
 const isAdmin = () => studio.user.role === 'admin';
+const isOwner = () => isAdmin() && studio.user.id === 'yuqi' && studio.user.username === 'admin';
 const person = id => studio.artists.find(a => a.id === id);
 const authorList = () => Object.fromEntries(studio.artists.map(a=>[a.id,a.name]));
 const heading = (title,action = '') => `<div class="page-head"><h1>${esc(title)}</h1>${action}</div>`;
@@ -69,7 +70,8 @@ function cards(items) {
     <span class="picture">
       <img src="${esc(work.thumb)}" srcset="${esc(work.srcset)}" sizes="(max-width:680px) 44vw, (max-width:1080px) 29vw, 21vw" alt="" loading="lazy">
       ${work.status !== 'published' ? `<small class="badge">${states[work.status]}</small>` : ''}
-      ${work.featured? `<span class="featured" title="精选">${icon('star')}</span>`:''}
+      ${work.media?.some(m => m.type === 'video') ? '<small class="media-badge">含视频</small>' :
+        work.media?.length > 1 ? '<small class="media-badge">组图</small>' : ''}
     </span>
     <span class="card-line"><strong>${esc(work.title || '未命名作品')}</strong>${icon('design')}</span>
     <span class="meta">${esc([work.placement,person(work.artistId)?.name,work.date].filter(Boolean).join(' · ') || types[work.kind])}</span>
@@ -160,11 +162,28 @@ function peoplePage() {
     <div class="people">${studio.artists.map(a=>`<article>
       ${avatar(a)}
       <div class="person"><strong>${esc(a.name)}</strong><small>${esc(a.username || '尚未开通登录')}</small></div>
-      <span class="meta">${a.role === 'admin' ? '管理员' : '纹身师'} · ${a.active ? '已启用' : '已停用'}</span>
+      <span class="meta">${a.role === 'admin' ? (a.id === 'yuqi' ? '店主' : '管理员') : '纹身师'} · ${a.active ? '已启用' : '已停用'}</span>
       <div class="actions"><button class="subtle" data-edit="${esc(a.id)}">编辑资料</button>
       ${a.active && !a.username && a.role === 'artist' && a.id !== 'yuqi' ? `<button class="subtle" data-invite="${esc(a.id)}">开通登录</button>` : ''}
-      ${a.role!=='admin'?`<button class="subtle" data-toggle="${esc(a.id)}">${a.active?'停用':'启用'}</button>`:''}</div>
+      ${isOwner() && a.id !== 'yuqi' && a.username && (a.active || a.role === 'admin') ?
+        `<button class="subtle role-action" data-role="${esc(a.id)}">${a.role === 'admin' ? '撤销管理员' : '设为管理员'}</button>` : ''}
+      ${a.role!=='admin' && a.id !== 'yuqi'?`<button class="subtle" data-toggle="${esc(a.id)}">${a.active?'停用':'启用'}</button>`:''}</div>
     </article>`).join('')}</div>`;
+}
+function changeRole(artist) {
+  const promote = artist.role !== 'admin';
+  const action = promote ? '设为管理员' : '撤销管理员';
+  showPanel(`<form class="compact"><div class="row"><h2 id="panel-title">${action}</h2>${closeButton}</div>
+    <p><strong>${esc(artist.name)}</strong> · ${esc(artist.username)}</p>
+    <p class="hint">${promote ? '管理员可以管理所有纹身师的作品和资料、创建账号，以及启用或停用普通账号。只有店主能授予或撤销管理员权限。' :
+      '撤销后，对方只能管理自己的资料和作品。已发布的作品会保留。'}</p>
+    ${feedback}<button class="primary full">确认${action}</button></form>`);
+  formAction($('form', panel), async () => {
+    await api('artists/' + artist.id + '/role', 'PATCH', {role: promote ? 'admin' : 'artist'});
+    panel.close();
+    await refresh('people');
+    notify(promote ? artist.name + ' 已设为管理员' : '已撤销 ' + artist.name + ' 的管理员权限');
+  });
 }
 function newPerson(profile) {
   const action = profile ? '开通登录' : '添加纹身师';
@@ -226,6 +245,11 @@ function render(next) {
 }
 async function refresh(next = view) {
   studio = await api('studio');
+  if (!isAdmin()) {
+    if (next === 'people') next = 'home';
+    profileId = studio.user.id;
+    delete filters.artistId;
+  }
   render(next);
 }
 
@@ -243,6 +267,7 @@ app.addEventListener('click',async event=>{
     if ('logout' in d) {await api('logout','POST'); location.reload();}
     if (d.work || 'upload' in d) editWork(studio,studio.works.find(w=>w.id === d.work),refresh);
     if ('invite' in d) newPerson(person(d.invite));
+    if (d.role && isOwner()) changeRole(person(d.role));
     if (d.toggle) {
       const a = person(d.toggle);
       if (a.active && !confirm('停用「'+a.name+'」后，对方无法登录，个人资料和作品将从网站隐藏。继续吗？')) return;

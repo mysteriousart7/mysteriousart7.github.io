@@ -52,8 +52,11 @@ function publicImage(path) {
 function refreshStaticPreviews(works, originals) {
   const byId = new Map(originals.map(w => [w.id, w]));
   for (const work of works) {
-    const source = byId.get(work.id);
-    if (!source?.thumb || !source.image?.startsWith('/images/')) continue;
+    const snapshot = byId.get(work.id);
+    if (!snapshot) continue;
+    const original = [snapshot, ...(snapshot.media || [])].find(item => item.image?.startsWith('/images/'));
+    if (!original?.thumb) continue;
+    const source = { ...original, id: work.id };
     if (isPlacementMockup(source) && isPlacementMockup(work, 'photos')) {
       work.kind = 'design';
       work.image = source.image;
@@ -62,9 +65,11 @@ function refreshStaticPreviews(works, originals) {
         work.description = description + (description && !/[。！？]$/.test(description) ? '。' : '') + 'AI 上身效果图。';
       }
     }
-    if (source.image !== work.image) continue;
-    work.thumb = source.thumb;
-    work.srcset = source.srcset || '';
+    for (const item of [work, ...(work.media || [])]) {
+      if (item.image !== source.image) continue;
+      item.thumb = source.thumb;
+      item.srcset = source.srcset || '';
+    }
   }
 }
 
@@ -134,7 +139,8 @@ function* visibleWorks(html) {
     const id = attrs.match(/data-work-id="([\w-]+)"/)?.[1];
     const thumb = plain(card.match(/<img [^>]*\bsrc="([^"]+)"/)?.[1]);
     const date = card.match(/<time datetime="(\d{4}-\d{2}-\d{2})"/)?.[1];
-    yield { id, title, artist, artistId, placement, description, image: plain(path), thumb, date };
+    const video = attrs.includes('data-cover-type="video"');
+    yield { id, title, artist, artistId, placement, description, image: video ? thumb : plain(path), thumb, date };
   }
 }
 

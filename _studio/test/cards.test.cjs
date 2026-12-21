@@ -102,6 +102,48 @@ test('缓存中的旧目录只更新相同原图的静态预览，后台更换�
   assert.equal(portraitForSite({id:'yuqi', avatar:avatar + '2'}), avatar + '2');
 });
 
+test('混合媒体只显示一张作品卡片，视频封面使用静态预览，详情按原顺序显示', () => {
+  const {render, seed} = require('../public.cjs');
+  const {visibleWorks} = require('../../scripts/page-data.cjs');
+  const {artists, works} = seed();
+  const media = [
+    { type:'video', image:'/media/a/full.mp4', thumb:'/media/a/thumb.webp', width:640, height:360 },
+    { type:'image', image:'/media/b/full.jpg', thumb:'/media/b/thumb.webp', width:900, height:1000 }
+  ];
+  const work = {...works[0], ...media[0], media, id:'mixed', title:'同一件作品'};
+  for (const [name, kind] of [['photos','photo'],['designs','design'],['portfolio','photo']]) {
+    const html = render('/'+name+'.html',{artists,works:[{...work,kind}]});
+    const items = cards(html);
+    assert.equal(items.length, 1);
+    assert.match(items[0], /class="media-kind"[^>]*>含视频</);
+    assert.match(items[0], /<img src="\/media\/a\/thumb.webp"/);
+    assert.doesNotMatch(html, /src="\/media\/[ab]\/full/);
+    const data = JSON.parse(items[0].match(/data-media="([^"]+)"/)[1].replaceAll('&quot;', '"'));
+    assert.deepEqual(data, media.map(({type,image,thumb})=>({type,image,thumb})));
+    assert.equal([...visibleWorks(html)][0].image,media[0].thumb);
+    assert.match(html, /<video class="work-video" controls playsinline preload="none" hidden>/);
+    assert.match(html, /class="viewer-media"/);
+  }
+  const home = render('/',{artists,works:[work]});
+  assert.ok(home.includes(media[0].thumb));
+  assert.ok(!home.includes(media[0].image));
+});
+
+test('修改封面后仍然更新第二张静态图的预览，保留视频和旧图顺序', () => {
+  const {refreshStaticPreviews} = require('../../scripts/page-data.cjs');
+  const source = require('../public.cjs').seed().works[0];
+  const first = {type:'video', image:'/media/upload/full.webm', thumb:'/media/upload/thumb.webp'};
+  const work = {...source, ...first, media:[{...first}, {type:'image', image:source.image, thumb:'/old.webp'}]};
+  refreshStaticPreviews([work], [source]);
+  assert.deepEqual(work.media[0], first);
+  assert.equal(work.thumb, first.thumb);
+  assert.equal(work.media[1].thumb, source.thumb);
+  const cached = structuredClone(work);
+  cached.media[1].thumb = '/obsolete.webp';
+  refreshStaticPreviews([cached], [work]);
+  assert.deepEqual(cached, work);
+});
+
 test('三处作品详情均内嵌原图，不显示数量或另开原图的链接', () => {
   const {render, seed} = require('../public.cjs');
   const data = seed();

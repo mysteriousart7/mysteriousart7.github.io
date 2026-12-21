@@ -57,7 +57,10 @@ esbuild.buildSync({...options, entryPoints:['_studio/ui/app.js'], outfile:'dist/
 const fingerprint = content => createHash('sha256').update(content).digest('hex').slice(0, 12);
 const admin = fs.readFileSync(path.join(root, '_studio/ui/index.html'), 'utf8');
 const version = fingerprint(fs.readFileSync(path.join(dir, 'admin/app.js')));
-fs.writeFileSync(path.join(dir, 'admin/index.html'), admin.replace('/admin/app.js"', '/admin/app.js?v=' + version + '"'));
+const cssVersion = fingerprint(fs.readFileSync(path.join(dir, 'admin/style.css')));
+fs.writeFileSync(path.join(dir, 'admin/index.html'), admin
+  .replace('/admin/app.js"', '/admin/app.js?v=' + version + '"')
+  .replace('/admin/style.css"', '/admin/style.css?v=' + cssVersion + '"'));
 
 copy('faq.html');
 
@@ -113,7 +116,17 @@ async function buildGallery() {
   }
   const pick = (obj, keys) => Object.fromEntries(keys.map(k => [k, obj[k]]));
   const artists = data.artists.map(a => pick(a, ['englishName','bio','city','specialty','instagram','xiaohongshu','avatar','available','id','name']));
-  const works = data.works.map(w => pick(w, ['title','description','placement','style','color','size','date','image','thumb','srcset','width','height','featured','id','artistId','kind','status']));
+  const works = data.works.map(w => {
+    const work = pick(w, ['title','description','placement','style','color','size','date','type','image','thumb','srcset','width','height','id','artistId','kind','status']);
+    if (Array.isArray(w.media)) {
+      work.media = w.media.map(m => pick(m, ['type','image','thumb','width','height']));
+      if (!work.media.length || work.media.length > 9 || work.media[0].image !== work.image ||
+        work.media.some(m => !['image','video'].includes(m.type) || !safeImage(m.image) || !safeImage(m.thumb))) {
+        throw Error('作品媒体清单无效，已停止发布。');
+      }
+    }
+    return work;
+  });
   const serialized = JSON.stringify({artists, works});
   if (/storage:|\/storage\/v1\/object\/|[?&]token=/i.test(serialized) ||
       artists.some(a => a.avatar && !safeImage(a.avatar)) ||

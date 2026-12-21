@@ -136,10 +136,9 @@ nav button[aria-current] { color:#ebc98e; background:#d9b67718 }
 .picture { display:block; position:relative; background:#22201e; overflow:hidden; border-radius:7px; aspect-ratio:4/5 }
 .picture img { width:100%; height:100%; object-fit:cover; transition:transform .35s ease }
 .card:hover img { transform:scale(1.035) }
-.badge,.featured { position:absolute; top:12px; background:#12110fce; padding:4px 10px; font-size:12px; border-radius:4px; color:var(--ink) }
+.badge,.media-badge { position:absolute; top:12px; background:#12110fce; padding:4px 10px; font-size:12px; border-radius:4px; color:var(--ink) }
 .badge { left:12px }
-.featured { right:12px; color:var(--gold); padding:6px; display:grid }
-.featured svg { fill:currentColor; width:15px; height:15px }
+.media-badge { right:12px; color:var(--gold) }
 .card-line { margin:13px 0 4px }
 .card-line strong { font:500 18px/1.4 var(--serif); letter-spacing:.03em; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
 .card-line svg { color:var(--quiet); width:15px; height:15px }
@@ -168,7 +167,9 @@ input[type=file] { position:absolute; inset:0; width:100%; height:100%; opacity:
 .people article { gap:16px; padding-block:22px }
 .people article + article { border-top:1px solid var(--line) }
 .people .person { flex:1 }
-.people .actions { margin-left:20px }
+.people .actions { margin-left:20px; flex-wrap:wrap; row-gap:4px }
+.people .role-action { color:var(--gold) }
+.people .subtle { white-space:nowrap }
 .actions { gap:12px }
 .compact .hint { margin-top:15px }
 
@@ -183,10 +184,6 @@ dialog::backdrop { background:#050503b8; backdrop-filter:blur(4px) }
 .editor-body { display:grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap:32px; padding:26px 30px }
 .media-column { min-width:0 }
 .picker { aspect-ratio:4/5; display:grid; place-items:center; background:#121210; cursor:pointer; border:1px dashed #eee0be40; border-radius:8px; width:100% }
-.picker:has(img:not([hidden])) { border-style:solid; border-color:#ffffff12 }
-.picker img { position:absolute; width:100%; height:100%; object-fit:contain; inset:0 }
-.picker.over { border-color:var(--gold); background:#30291f }
-.change { position:absolute; color:#f5eede; bottom:12px; right:12px; padding:6px 12px; background:#141412bc; border:1px solid #ffffff38; border-radius:5px; font-size:12px }
 .prompt { display:grid; justify-items:center; gap:9px; text-align:center; padding:15px; color:var(--ink); overflow-wrap:anywhere; max-width:100% }
 .prompt svg { width:32px; height:32px; margin-bottom:7px; color:var(--gold) }
 .prompt small { color:var(--quiet); font-size:12px }
@@ -317,4 +314,46 @@ details .grid { margin-top:12px; gap:14px }
 }
 @media (prefers-reduced-motion:reduce) {
   * { transition:none !important }
+}
+
+/* 一件作品的图片与视频共用一个排序列表，第一项作为封面。 */
+.media-column.over { outline:1px dashed var(--gold); outline-offset:5px }
+.media-stage {
+  display:grid; grid-template:minmax(0,1fr) / minmax(0,1fr); place-items:center; overflow:hidden; width:100%;
+  height:clamp(230px,37vh,364px); border-radius:8px;
+  background:#121210; color:var(--soft); font-size:13px;
+}
+.media-stage :is(img,video) { grid-area:1/1; width:100%; height:100%; min-width:0; min-height:0; object-fit:contain; max-height:inherit }
+.media-strip { position:relative; display:flex; gap:8px; overflow-x:auto; padding:10px 0 4px; scrollbar-width:thin }
+.media-strip button {
+  position:relative; flex:none; width:56px; height:56px; border-radius:5px;
+  background:#11110e; border:1px solid #ffffff24; overflow:hidden;
+}
+.media-strip button:focus-visible { outline-offset:-3px }
+.media-strip button[aria-pressed=true] { border-color:var(--gold); box-shadow:inset 0 0 0 1px var(--gold) }
+.media-strip img { width:100%; height:100%; object-fit:cover; opacity:.72 }
+.media-strip button[aria-pressed=true] img { opacity:1 }
+.media-strip button[aria-pressed=true]::after { content:""; position:absolute; inset:0; border:1px solid var(--gold); border-radius:4px }
+.media-strip small { position:absolute; inset:auto 0 0; text-align:center; font-size:10px; background:#10100cca; color:#f1d5a5 }
+.media-strip span { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); color:var(--ink); text-shadow:0 1px 5px #000 }
+.media-actions { display:flex; gap:4px; align-items:center; font-size:13px; color:var(--soft); margin-bottom:5px }
+.media-actions button { min-height:40px }
+.media-actions :disabled { opacity:.45; cursor:default }
+.media-actions [data-move=first] { padding-inline:6px; color:var(--gold); opacity:1 }
+.media-actions [data-move=remove] { margin-left:auto; padding-inline:8px }
+.picker.append-media { height:42px; aspect-ratio:auto }
+.append-media .prompt { display:flex; padding:0; gap:8px; color:var(--gold); font-size:13px }
+.append-media .prompt .icon { width:17px; height:17px; margin:0 }
+.append-media .prompt small { display:none }
+.video-note { color:#ceb589 }
+@media (min-width:701px) {
+  .media-column:has(.video-note:not([hidden])) .media-stage { height:clamp(195px,calc(92dvh - 516px),364px) }
+}
+#artwork[aria-busy] .media-column { pointer-events:none }
+@media (max-width:700px) {
+  .media-stage { height:clamp(175px,31dvh,290px) }
+  .media-strip button { width:50px; height:50px }
+  .media-actions { margin-bottom:3px }
+  #artwork .modal-actions { flex-wrap:wrap }
+  #artwork .saving { order:-1; width:100%; text-align:center }
 }

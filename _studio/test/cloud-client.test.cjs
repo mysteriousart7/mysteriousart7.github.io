@@ -157,3 +157,57 @@ test('预览图单张或整份表单超出上限时不会发起上传', async ()
   await assert.rejects(sum.call('works','POST',data), /合计过大/);
   assert.equal(sum.calls.length, 0);
 });
+
+test('同一件作品混排旧图、视频和新图，云端只为新增图片转码，视频保留原文件和封面', async () => {
+  const { call, calls, dimensions } = fixture();
+  const data = new FormData();
+  data.set('mediaOrder', '["new:0","old:1","new:1","new:2"]');
+  data.set('mediaVersion', '4');
+  data.set('date','2025-12-03');
+  data.set('file0', new Blob(['clip'], {type:'video/mp4'}), 'private.mp4');
+  data.set('thumb0', new Blob(['poster'], {type:'image/jpeg'}), 'thumb.jpg');
+  data.set('file1', new Blob(['private-1'], {type:'image/png'}), 'a.png');
+  data.set('file2', new Blob(['private-2'], {type:'image/jpeg'}), 'b.jpg');
+  await call('works/1','PATCH',data);
+  assert.equal(calls.length, 1);
+  const form = calls[0].body;
+  assert.equal(form.get('mediaOrder'), data.get('mediaOrder'));
+  assert.equal(form.get('mediaVersion'), '4');
+  assert.equal(form.get('date'),'2025-12-03');
+  assert.equal(await form.get('file0').text(), 'clip');
+  assert.equal(form.get('file0').name, 'full.mp4');
+  assert.equal(await form.get('thumb0').text(), 'poster');
+  assert.equal(form.get('thumb0').type, 'image/jpeg');
+  assert.equal(form.get('file'), null);
+  for (const index of [1,2]) {
+    assert.equal(form.get('file' + index).type, 'image/jpeg');
+    assert.equal(await form.get('file' + index).text(), 'processed');
+    assert.equal(form.get('thumb' + index).type, 'image/webp');
+    assert.equal(form.get('width' + index), '1600');
+    assert.equal(form.get('height' + index), '2400');
+  }
+  assert.deepEqual(dimensions, [[1600,2400],[427,640],[1600,2400],[427,640]]);
+  const reorder = new FormData();
+  reorder.set('mediaOrder', '["old:3","old:0"]');
+  reorder.set('mediaVersion','5');
+  await call('works/1','PATCH',reorder);
+  assert.deepEqual(JSON.parse(calls[1].body), Object.fromEntries(reorder));
+});
+
+test('视频没有合规封面或多图转码后合计超限时，云端不提交部分作品', async () => {
+  const client = fixture();
+  const data = new FormData();
+  data.set('mediaOrder', '["new:0"]');
+  data.set('file0', new Blob(['clip'], {type:'video/webm'}), 'a.webm');
+  await assert.rejects(client.call('works','POST',data), /视频封面/);
+  assert.equal(client.calls.length, 0);
+  data.set('thumb0', new Blob(['poster'], {type:'image/jpeg'}), 'poster.jpg');
+  await client.call('works','POST',data);
+  assert.equal(client.calls[0].body.get('file0').type, 'video/webm');
+  const large = fixture({encode:(type,q) => new Blob([q === .94 ? new Uint8Array(11 * 1024**2) : 'preview'],{type})});
+  data.set('mediaOrder','["new:0","new:1","new:2"]');
+  data.set('file1', new Blob(['a'], {type:'image/png'}), 'a.png');
+  data.set('file2', new Blob(['b'], {type:'image/png'}), 'b.png');
+  await assert.rejects(large.call('works','POST',data), /合计过大/);
+  assert.equal(large.calls.length,0);
+});

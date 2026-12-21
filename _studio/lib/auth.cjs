@@ -121,6 +121,7 @@ function createAuth(store) {
 
   async function addArtist(req, input) {
     check(requireUser(req).role === 'admin', 403, '仅管理员可创建账号。');
+    check(!('role' in input), 403, '请先开通普通账号，再由店主设置管理员。');
     const username = usernameOf(input.username);
     const bind = input.artistId !== undefined;
     const name = bind ? '' : text(input.name, 50);
@@ -152,6 +153,21 @@ function createAuth(store) {
     });
   }
 
+  function setRole(req, id, { role }) {
+    return store.update(data => {
+      const owner = requireUser(req);
+      check(owner.id === 'yuqi' && owner.username === adminUsername && owner.role === 'admin',
+        403, '只有店主能设置管理员。');
+      check(id !== owner.id, 403, '不能修改店主权限。');
+      check(role === 'admin' || role === 'artist', 400, '请选择有效的账号权限。');
+      const artist = artistFor(data, owner, id);
+      check(artist.username && data.passwords[id], 409, '请先为这位纹身师开通登录。');
+      check(artist.active || role === 'artist', 409, '请先启用这位纹身师的账号。');
+      artist.role = role;
+      return { ok: true };
+    });
+  }
+
   function editArtist(req, id, patch) {
     const result = store.update(data => {
       const user = requireUser(req);
@@ -166,7 +182,8 @@ function createAuth(store) {
       check(artist.name, 400, '请填写纹身师姓名。');
       if ('available' in patch) artist.available = flag(patch.available);
       if ('active' in patch && flag(patch.active) !== artist.active) {
-        check(user.role === 'admin' && user.id !== id, 403, '无权变更此账号的启用状态。');
+        check(user.role === 'admin' && user.id !== id && artist.id !== 'yuqi' && artist.role !== 'admin',
+          403, '不能停用管理员，请先由店主撤销管理员权限。');
         artist.active = flag(patch.active);
       }
       return { artist };
@@ -175,7 +192,7 @@ function createAuth(store) {
     return result;
   }
 
-  return { current, requireUser, login, logout, changePassword, addArtist, editArtist };
+  return { current, requireUser, login, logout, changePassword, addArtist, editArtist, setRole };
 }
 
 module.exports = { createAuth, initializeAdmin, adminUsername };

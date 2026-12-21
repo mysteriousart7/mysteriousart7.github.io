@@ -134,6 +134,33 @@ test('只有管理员能为预置档案开通一次登录，原有资料随账�
   assert.equal((await restarted.login(member, member, credentials)).user.id, 'uu');
 });
 
+test('店主只能为已有登录的纹身师授权，撤销后原会话立即失去跨账号权限', async t => {
+  const store = openStore(directory(t), seed);
+  const auth = createAuth(store);
+  const owner = session(), member = session();
+  const password = 'Test-only-roles-456';
+  await initializeAdmin(store, password);
+  await auth.login(owner, owner, {username:'admin', password});
+  const grant = {role:'admin'}, revoke = {role:'artist'};
+  assert.throws(() => auth.setRole(owner, 'uu', grant), {status:409});
+  assert.throws(() => auth.setRole(owner, 'yuqi', revoke), {status:403});
+  assert.throws(() => auth.setRole(owner, 'uu', {role:'owner'}), {status:400});
+  await auth.addArtist(owner, {artistId:'uu', username:'uu', password});
+  await auth.login(member, member, {username:'uu', password});
+  assert.throws(() => auth.setRole(member, 'uu', grant), {status:403});
+  auth.setRole(owner, 'uu', grant);
+  assert.equal(auth.current(member).role, 'admin');
+  auth.editArtist(member, 'zhimo', {bio:'管理员可修改'});
+  assert.throws(() => auth.setRole(member, 'zhimo', grant), {status:403});
+  assert.throws(() => auth.editArtist(member, 'yuqi', {active:false}), {status:403});
+  assert.throws(() => auth.editArtist(owner, 'uu', {active:false}), {status:403});
+  auth.setRole(owner, 'uu', revoke);
+  assert.equal(auth.current(member).role, 'artist');
+  assert.throws(() => auth.editArtist(member, 'zhimo', {bio:'拒绝'}), {status:403});
+  auth.editArtist(owner, 'uu', {active:false});
+  assert.throws(() => auth.setRole(owner, 'uu', grant), {status:409});
+});
+
 test('迁移时保留之墨原密码和权限，直到与栖的密码设置成功', async t => {
   const dir = directory(t);
   const scratch = openStore(directory(t), seed);

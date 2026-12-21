@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#100f0d">
   <link rel="icon" type="image/png" href="./assets/favicon.png">
-  <link rel="stylesheet" href="./style.css?v=gallery8">
-  <script defer src="./script.js?v=studio7"></script>
+  <link rel="stylesheet" href="./style.css?v=media9">
+  <script defer src="./script.js?v=media9"></script>
   <!-- studio:metadata -->
   <title>设计稿｜玄古道印</title>
   <meta name="description" content="浏览玄古道印的纹身设计稿，了解纹身师如何安排图案、色彩与留白。">
@@ -194,10 +194,12 @@
           <button type="button" class="photo-zoom" aria-label="放大作品细节" aria-pressed="false">
             <img id="photo-large" alt="" fetchpriority="high">
           </button>
+          <video class="work-video" controls playsinline preload="none" hidden></video>
           <button type="button" class="photo-retry" hidden>原图加载失败，点击重试</button>
         </div>
         <button class="ring" type="button" aria-label="下一件作品" data-work="1"><svg class="icon" aria-hidden="true"><use href="#icon-right"/></svg></button>
       </div>
+      <div class="viewer-media" role="group" aria-label="本件作品的图片和视频" hidden></div>
       <div class="viewer-caption" aria-live="polite" aria-atomic="true">
         <h2 id="photo-title"></h2>
         <p class="viewer-artist"></p>
