@@ -4,12 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#100f0d">
-  <meta name="description" content="玄古道印，纹身师之墨的新中式纹身作品集。浏览纹身实拍、上身设计稿和预约前的常见问题。">
-  <title>玄古道印 · 之墨｜新中式纹身艺术</title>
   <link rel="icon" type="image/png" href="./assets/favicon.png">
-  <link rel="preload" href="./images/1C2F4BEC-00C2-432A-94AB-AB429E890167_1_102_o.jpeg" as="image">
-  <link rel="stylesheet" href="./style.css">
-  <script defer src="./script.js"></script>
+  <link rel="stylesheet" href="./style.css?v=studio2">
+  <script defer src="./catalog.js"></script>
+  <script defer src="./script.js?v=studio2"></script>
+  <!-- studio:metadata -->
+  <title>玄古道印｜新中式纹身工作室 · 西安与洛杉矶</title>
+  <meta name="description" content="玄古道印，西安与洛杉矶的新中式纹身工作室。浏览纹身实拍和设计稿，认识纹身师。在小红书搜索「玄古道印」私信咨询。">
+  <link rel="canonical" href="https://ma-tattoo.com/">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:site_name" content="玄古道印">
+  <meta property="og:title" content="玄古道印｜新中式纹身工作室 · 西安与洛杉矶">
+  <meta property="og:description" content="玄古道印，西安与洛杉矶的新中式纹身工作室。浏览纹身实拍和设计稿，认识纹身师。在小红书搜索「玄古道印」私信咨询。">
+  <meta property="og:url" content="https://ma-tattoo.com/">
+  <meta property="og:image" content="https://ma-tattoo.com/assets/brand/front.jpg">
+  <meta property="og:image:alt" content="玄古道印的扇形双眼标志与店名题字">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="玄古道印｜新中式纹身工作室 · 西安与洛杉矶">
+  <meta name="twitter:description" content="玄古道印，西安与洛杉矶的新中式纹身工作室。浏览纹身实拍和设计稿，认识纹身师。在小红书搜索「玄古道印」私信咨询。">
+  <meta name="twitter:image" content="https://ma-tattoo.com/assets/brand/front.jpg">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@id":"https://ma-tattoo.com/#studio","@type":"Organization","name":"玄古道印","alternateName":"Mysterious Art","url":"https://ma-tattoo.com/","logo":"https://ma-tattoo.com/assets/brand/front.jpg","description":"玄古道印是一间位于西安与洛杉矶的新中式纹身工作室。","areaServed":[{"@type":"City","name":"西安","alternateName":"Xi’an"},{"@type":"City","name":"洛杉矶","alternateName":"Los Angeles"}]},{"@id":"https://ma-tattoo.com/#website","@type":"WebSite","name":"玄古道印","url":"https://ma-tattoo.com/","publisher":{"@id":"https://ma-tattoo.com/#studio"},"inLanguage":"zh-CN"},{"@type":"WebPage","@id":"https://ma-tattoo.com/#page","url":"https://ma-tattoo.com/","name":"玄古道印｜新中式纹身工作室 · 西安与洛杉矶","description":"玄古道印，西安与洛杉矶的新中式纹身工作室。浏览纹身实拍和设计稿，认识纹身师。在小红书搜索「玄古道印」私信咨询。","inLanguage":"zh-CN","isPartOf":{"@id":"https://ma-tattoo.com/#website"},"mainEntity":{"@id":"https://ma-tattoo.com/#studio"}}]}</script>
+  <!-- /studio:metadata -->
 </head>
 <body id="top" class="home-page">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -29,17 +46,21 @@
       <nav class="navigation" id="navigation" aria-label="主导航">
         <a href="./index.html" aria-current="page">首页</a>
         <a href="./photos.html">纹身实拍</a>
-        <a href="./designs.html">上身设计稿</a>
+        <a href="./designs.html">设计稿</a>
         <a href="./artist.html">纹身师</a>
         <a href="./faq.html">常见问题</a>
       </nav>
+      <a class="artist-login" href="/admin/">
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v2"/></svg>纹身师登录
+      </a>
     </div>
   </header>
 
   <main id="content">
     <section class="hero" id="home" aria-labelledby="brand-title">
       <div class="hero-image">
-        <img alt="之墨的纹身实拍，橙黄银杏与墨色叶影沿前臂交叠" src="./images/1C2F4BEC-00C2-432A-94AB-AB429E890167_1_102_o.jpeg" width="1448" height="2172" fetchpriority="high">
+        <script type="application/json" id="home-photos">[{"title":"墨鹿流金","artist":"之墨","description":"黑金鹿首与流动的墨纹绕过臂弯，点缀几朵金色小花。","image":"./images/zhimo/photos/mo-lu-liu-jin.jpeg"},{"title":"银杏知秋","artist":"之墨","description":"橙黄的银杏叶和深色叶影沿着前臂交叠。","image":"./images/zhimo/photos/yin-xing-zhi-qiu.jpeg"},{"title":"花间","artist":"之墨","description":"粉橘色花朵、青绿枝叶与纤细的水纹沿手臂垂落。","image":"./images/zhimo/photos/hua-jian.jpeg"},{"title":"观照","artist":"之墨","description":"一枚金色眼形圆纹，与小腿上的黑色曲纹彼此呼应。","image":"./images/zhimo/photos/guan-zhao.jpeg"}]</script>
+        <noscript><img src="./images/zhimo/photos/mo-lu-liu-jin.jpeg" alt="之墨的纹身实拍《墨鹿流金》，黑金鹿首与流动的墨纹绕过臂弯，点缀几朵金色小花。" fetchpriority="high"></noscript>
       </div>
       <div class="hero-inner wrap">
         <div class="hero-copy">
@@ -53,7 +74,47 @@
           </a>
         </div>
       </div>
-      <p class="hero-caption"><img src="./assets/leaf.svg" alt="" width="31" height="29">银杏知秋<span></span>之墨</p>
+      <p class="hero-caption"><img src="./assets/leaf.svg" alt="" width="31" height="29"><b>墨鹿流金</b><span></span><b>之墨</b></p>
+      <a class="about-jump" href="#about">关于我们
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v19m-6-6 6 6 6-6"/></svg>
+      </a>
+    </section>
+
+    <section class="about" id="about" aria-labelledby="about-title">
+      <div class="wrap about-layout">
+        <div class="about-story">
+          <p class="eyebrow" lang="en">About us</p>
+          <h2 id="about-title">关于我们</h2>
+          <div class="prose">
+            <p>玄古道印是一间新中式纹身工作室。我们从国画与书法中取意，以水墨勾勒山水、花木与瑞兽，再用青绿和赭金点染。</p>
+            <p>同样是银杏，手腕上或许只落一片叶，整条手臂却能铺开一树秋色。我们从你的故事里找灵感，顺着身体的线条，和你一起推敲构图与留白。</p>
+          </div>
+          <a class="about-link" href="./artist.html">认识纹身师<span aria-hidden="true">→</span></a>
+        </div>
+        <div class="about-contact">
+          <dl>
+            <div>
+              <dt><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.8"/></svg>工作室地址</dt>
+              <dd class="studio-cities">
+                <span>西安<small lang="en">Xi’an</small></span>
+                <span>洛杉矶<small lang="en">Los Angeles</small></span>
+              </dd>
+            </div>
+            <div>
+              <dt><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 11a9 8 0 0 1-9 8q-2 0-3.5-.6L3 21l1.5-5.6A9 8 0 1 1 21 11Z"/><path d="M8 11h.2m3.7 0h.2m3.7 0h.2" stroke-width="2.2"/></svg>小红书</dt>
+              <dd class="studio-social">
+                <span id="studio-name">玄古道印</span>
+                <button type="button" class="copy-name" hidden aria-label="复制小红书名称">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15.5 5V3H3v12.5h2"/></svg>
+                  <span role="status">复制</span>
+                </button>
+              </dd>
+            </div>
+          </dl>
+          <p class="prose">在小红书搜索店名，私信注明预约城市和时间。</p>
+          <a class="about-link" href="./faq.html">预约前需要准备什么<span aria-hidden="true">→</span></a>
+        </div>
+      </div>
     </section>
   </main>
 
@@ -63,7 +124,7 @@
         <img src="./assets/fan.png" width="480" height="230" alt="">
         <span class="brand-words"><span>玄古道印</span><small lang="en">MYSTERIOUS ART</small></span>
       </a>
-      <p>© 玄古道印 · 之墨</p>
+      <p>© 玄古道印</p>
       <a class="back-top" href="#top">返回顶部</a>
     </div>
   </footer>

@@ -1,0 +1,9 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /_studio/
+Disallow: /scripts/
+Disallow: /assets/backup/
+
+Sitemap: https://ma-tattoo.com/sitemap.xml

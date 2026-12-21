@@ -4,11 +4,29 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#100f0d">
-  <meta name="description" content="认识玄古道印纹身师之墨，了解作品中的水墨、设色与身体线条。">
-  <title>纹身师之墨｜玄古道印</title>
   <link rel="icon" type="image/png" href="./assets/favicon.png">
-  <link rel="stylesheet" href="./style.css">
-  <script defer src="./script.js"></script>
+  <link rel="stylesheet" href="./style.css?v=studio2">
+  <script defer src="./catalog.js"></script>
+  <script defer src="./script.js?v=studio2"></script>
+  <!-- studio:metadata -->
+  <title>纹身师｜玄古道印</title>
+  <meta name="description" content="认识玄古道印的纹身师团队，了解个人风格与公开作品。">
+  <link rel="canonical" href="https://ma-tattoo.com/artist.html">
+  <meta name="robots" content="index,follow,max-image-preview:large">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="zh_CN">
+  <meta property="og:site_name" content="玄古道印">
+  <meta property="og:title" content="纹身师｜玄古道印">
+  <meta property="og:description" content="认识玄古道印的纹身师团队，了解个人风格与公开作品。">
+  <meta property="og:url" content="https://ma-tattoo.com/artist.html">
+  <meta property="og:image" content="https://ma-tattoo.com/assets/brand/front.jpg">
+  <meta property="og:image:alt" content="玄古道印的扇形双眼标志与店名题字">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="纹身师｜玄古道印">
+  <meta name="twitter:description" content="认识玄古道印的纹身师团队，了解个人风格与公开作品。">
+  <meta name="twitter:image" content="https://ma-tattoo.com/assets/brand/front.jpg">
+  <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@id":"https://ma-tattoo.com/#studio","@type":"Organization","name":"玄古道印","alternateName":"Mysterious Art","url":"https://ma-tattoo.com/","logo":"https://ma-tattoo.com/assets/brand/front.jpg","description":"玄古道印是一间位于西安与洛杉矶的新中式纹身工作室。","areaServed":[{"@type":"City","name":"西安","alternateName":"Xi’an"},{"@type":"City","name":"洛杉矶","alternateName":"Los Angeles"}]},{"@id":"https://ma-tattoo.com/#website","@type":"WebSite","name":"玄古道印","url":"https://ma-tattoo.com/","publisher":{"@id":"https://ma-tattoo.com/#studio"},"inLanguage":"zh-CN"},{"@type":"CollectionPage","@id":"https://ma-tattoo.com/artist.html#page","url":"https://ma-tattoo.com/artist.html","name":"纹身师｜玄古道印","description":"认识玄古道印的纹身师团队，了解个人风格与公开作品。","inLanguage":"zh-CN","isPartOf":{"@id":"https://ma-tattoo.com/#website"},"mainEntity":[{"@type":"Person","@id":"https://ma-tattoo.com/artist.html#artist-zhimo","name":"之墨","jobTitle":"纹身师","worksFor":{"@id":"https://ma-tattoo.com/#studio"},"image":"https://ma-tattoo.com/images/zhimo/portrait.jpg"},{"@type":"Person","@id":"https://ma-tattoo.com/artist.html#artist-uu","name":"UU","jobTitle":"纹身师","worksFor":{"@id":"https://ma-tattoo.com/#studio"}},{"@type":"Person","@id":"https://ma-tattoo.com/artist.html#artist-muheng","name":"目恒","jobTitle":"纹身师","worksFor":{"@id":"https://ma-tattoo.com/#studio"}},{"@type":"Person","@id":"https://ma-tattoo.com/artist.html#artist-yuqi","name":"与栖","jobTitle":"纹身师","worksFor":{"@id":"https://ma-tattoo.com/#studio"}}]}]}</script>
+  <!-- /studio:metadata -->
 </head>
 <body id="top" class="inner-page artist-page">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -28,7 +46,7 @@
       <nav class="navigation" id="navigation" aria-label="主导航">
         <a href="./index.html">首页</a>
         <a href="./photos.html">纹身实拍</a>
-        <a href="./designs.html">上身设计稿</a>
+        <a href="./designs.html">设计稿</a>
         <a href="./artist.html" aria-current="page">纹身师</a>
         <a href="./faq.html">常见问题</a>
       </nav>
@@ -36,20 +54,50 @@
   </header>
 
   <main id="content">
-    <section class="artist" id="artist" aria-labelledby="artist-title">
-      <div class="artist-visual">
-        <img fetchpriority="high" src="./images/768.jpg" alt="玄古道印纹身师之墨的黑白侧面肖像" width="1178" height="1178">
-      </div>
-      <div class="artist-text">
-        <p class="eyebrow" lang="en">Tattoo Artist</p>
-        <h1 id="artist-title"><span>纹身师</span>之墨</h1>
-        <div class="prose">
-          <p>在之墨的作品里，一片银杏可以从肩头落向手腕，一道墨痕也可以顺着臂弯，转成鹿的轮廓。</p>
-          <p>之墨用浓墨勾出山脊与兽形，将石青、赭金和淡朱留给山间的月色、秋叶与花瓣。手臂转动时，藏在另一侧的景致才慢慢显出来。</p>
+    <section class="wrap section" id="artist" aria-labelledby="artist-title">
+      <div class="section-head">
+        <div>
+          <p class="eyebrow" lang="en">Tattoo Artists</p>
+          <h1 id="artist-title">纹身师</h1>
         </div>
-        <a class="discover" href="./portfolio.html">
-          <svg class="icon" aria-hidden="true"><use href="#icon-gallery"/></svg>探索作品
-        </a>
+      </div>
+      <div class="artist-list">
+        <article class="artist-card" id="artist-zhimo">
+          <div class="artist-visual">
+            <img src="./images/zhimo/portrait.jpg" alt="之墨的黑白侧面肖像" width="1178" height="1178" fetchpriority="high">
+          </div>
+          <div class="artist-text">
+            <div class="artist-name">
+              <h2>之墨</h2>
+              <a class="artist-works" href="./portfolio.html" aria-label="查看之墨的作品">查看作品<span aria-hidden="true">→</span></a>
+            </div>
+            <div class="prose">
+              <p>在之墨的作品里，一片银杏可以从肩头落向手腕，一道墨痕也可以顺着臂弯，转成鹿的轮廓。</p>
+              <p>之墨用浓墨勾出山脊与兽形，将石青、赭金和淡朱留给山间的月色、秋叶与花瓣。手臂转动时，藏在另一侧的景致才慢慢显出来。</p>
+            </div>
+          </div>
+        </article>
+        <article class="artist-card" id="artist-uu">
+          <div class="artist-visual monogram" aria-hidden="true"><span>UU</span></div>
+          <div class="artist-text">
+            <div class="artist-name"><h2>UU</h2></div>
+            <p class="profile-placeholder">个人简介待补充</p>
+          </div>
+        </article>
+        <article class="artist-card" id="artist-muheng">
+          <div class="artist-visual monogram" aria-hidden="true"><span>恒</span></div>
+          <div class="artist-text">
+            <div class="artist-name"><h2>目恒</h2></div>
+            <p class="profile-placeholder">个人简介待补充</p>
+          </div>
+        </article>
+        <article class="artist-card" id="artist-yuqi">
+          <div class="artist-visual monogram" aria-hidden="true"><span>栖</span></div>
+          <div class="artist-text">
+            <div class="artist-name"><h2>与栖</h2></div>
+            <p class="profile-placeholder">个人简介待补充</p>
+          </div>
+        </article>
       </div>
     </section>
   </main>
@@ -60,7 +108,7 @@
         <img src="./assets/fan.png" width="480" height="230" alt="">
         <span class="brand-words"><span>玄古道印</span><small lang="en">MYSTERIOUS ART</small></span>
       </a>
-      <p>© 玄古道印 · 之墨</p>
+      <p>© 玄古道印</p>
       <a class="back-top" href="#top">返回顶部</a>
     </div>
   </footer>

@@ -3,6 +3,12 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
+// On GitHub Pages the catalog may be refreshed before hooks are bound.
+function whenCatalogReady(start) {
+  if (window.studioCatalogReady) window.studioCatalogReady.then(start);
+  else start();
+}
+
 // 兼容改版前分享的首页链接。新导航直接链接到独立的 HTML 文件。
 if (document.body.classList.contains('home-page')) {
   const oldLinks = new Map([
@@ -11,6 +17,49 @@ if (document.body.classList.contains('home-page')) {
   ]);
   const target = oldLinks.get(location.hash);
   if (target) location.replace('./' + target);
+  else {
+    $('.hero-caption').hidden = true;
+    whenCatalogReady(showCover);
+  }
+}
+
+function showCover() {
+  const photos = JSON.parse($('#home-photos').textContent);
+  if (!photos.length) return;
+  const frame = $('.hero-image');
+  const caption = $('.hero-caption');
+  const [title, artist] = $$('b', caption);
+  const key = 'ma-tattoo:last-cover';
+  const path = photo => photo.image.split(/[?#]/, 1)[0];
+  let last;
+  try { last = sessionStorage.getItem(key); } catch { /* Storage is optional. */ }
+  const preload = document.createElement('link');
+  preload.rel = 'preload';
+  preload.as = 'image';
+  preload.fetchPriority = 'high';
+  const image = new Image();
+  image.fetchPriority = 'high';
+  frame.append(image);
+
+  function choose() {
+    const others = photos.filter(photo => path(photo) !== last);
+    const pool = others.length ? others : photos;
+    const photo = pool[Math.floor(Math.random() * pool.length)];
+    photos.splice(photos.indexOf(photo), 1);
+    try { sessionStorage.setItem(key, path(photo)); } catch { /* e.g. private browsing */ }
+    preload.href = photo.image;
+    document.head.append(preload);
+    title.textContent = photo.title;
+    artist.textContent = photo.artist;
+    caption.hidden = false;
+    image.alt = photo.artist + '的纹身实拍《' + photo.title + '》，' + photo.description;
+    image.src = photo.image;
+  }
+  image.onerror = () => {
+    if (photos.length) return choose();
+    frame.hidden = caption.hidden = true;
+  };
+  choose();
 }
 
 const header = $('.masthead');
@@ -46,8 +95,25 @@ window.addEventListener('pageshow', () => {
 });
 updateHeader();
 
+const copyName = $('.copy-name');
+if (copyName && navigator.clipboard?.writeText) {
+  const label = $('[role="status"]', copyName);
+  let reset;
+  copyName.hidden = false;
+  copyName.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('#studio-name').textContent);
+      label.textContent = '已复制';
+    } catch {
+      label.textContent = '请手动复制';
+    }
+    clearTimeout(reset);
+    reset = setTimeout(() => { label.textContent = '复制'; }, 2600);
+  });
+}
+
 const viewer = $('#viewer');
-if (viewer && typeof viewer.showModal === 'function') setupGallery(viewer);
+if (viewer && typeof viewer.showModal === 'function') whenCatalogReady(() => setupGallery(viewer));
 
 // 普通链接在禁用 JavaScript 时仍可打开原图。
 function setupGallery(viewer) {
@@ -98,9 +164,11 @@ function setupGallery(viewer) {
     const category = $('h1, h2', piece.closest('section')).textContent;
     const preview = $('img', piece);
     const note = preview.alt;
-    loadOriginal(piece, preview, title + '，' + note);
+    const author = $('.work-artist', piece).textContent;
+    loadOriginal(piece, preview, [title, author, note].join('，'));
     $('.work-index').textContent = category + '　' + (workIndex + 1) + ' / ' + works.length;
     $('#photo-title').textContent = title;
+    $('.viewer-artist', viewer).textContent = author;
     $('.work-note').textContent = note;
   }
   works.forEach((piece, index) => {
