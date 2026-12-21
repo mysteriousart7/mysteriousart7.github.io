@@ -7,8 +7,9 @@ const { once } = require('node:events');
 const { mkdtemp, readFile, readdir, rm } = require('node:fs/promises');
 const { createServer } = require('node:net');
 const { tmpdir } = require('node:os');
-const { join, resolve } = require('node:path');
+const { basename, dirname, join, resolve } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
+const sharp = require('sharp');
 
 const root = resolve(__dirname, '../..');
 const owner = { username: 'admin', password: 'Local-test-1234' };
@@ -76,7 +77,7 @@ async function fixture(t) {
     };
   }
   await start();
-  return { client, restart: start };
+  return { client, restart: start, dir };
 }
 
 async function photo(path, type) {
@@ -167,7 +168,7 @@ test('禁用公开注册，登录、修改密码和个人资料在重启后仍�
 });
 
 test('草稿与原图隔离、发布校验、访客预览、下架、回收、账号停用', async t => {
-  const { client } = await fixture(t);
+  const { client, dir } = await fixture(t);
   const admin = client(), artist = client(), peer = client(), guest = client();
   const { user } = await admin('/api/login', 'POST', owner);
   const { artist: profile } = await admin('/api/artists', 'POST', member);
@@ -188,10 +189,19 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
   const path = '/api/works/' + work.id;
   assert.equal(work.artistId, profile.id);
   assert.equal(work.status, 'draft');
-  assert.match(work.srcset, /320w, .*480w, .*640w/);
+  assert.equal(work.srcset, '');
+  assert.equal(work.cover, work.thumb);
+  assert.equal(work.coverSmall, work.thumb);
+  assert.deepEqual((await readdir(join(dir, dirname(work.image)))).sort(), ['full.jpg', 'thumb.webp']);
+  const original = await sharp(await artist(work.image)).metadata();
+  const thumb = await sharp(await artist(work.thumb)).metadata();
+  assert.deepEqual([original.width, original.height], [work.width, work.height]);
+  assert.equal(thumb.format, 'webp');
+  assert.equal(thumb.width, Math.round(1800 * work.width / work.height));
+  assert.equal(thumb.height, 1800);
   assert.deepEqual((await peer('/api/studio')).works, []);
   await peer(path, 'PATCH', { title: '不属于我的作品' }, [403, 404]);
-  for (const url of [work.image, work.thumb, work.cover, work.coverSmall]) {
+  for (const url of [work.image, work.thumb]) {
     await guest(url, 'GET', null, [401, 403, 404]);
     await peer(url, 'GET', null, [403, 404]);
     assert.ok(Buffer.isBuffer(await artist(url)));
@@ -208,20 +218,35 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
   assert.ok(!(await guest('/designs.html')).includes(fields.title));
   assert.ok(!(await guest('/portfolio.html?artist=' + user.id)).includes(fields.title));
   assert.ok(Buffer.isBuffer(await guest(work.image)));
-  for (const url of [work.cover, work.coverSmall]) {
-    assert.ok(!(await guest('/')).includes(url));
-    assert.ok(Buffer.isBuffer(await guest(url)));
-  }
+  assert.ok(!(await guest('/')).includes(work.thumb));
+  assert.ok(Buffer.isBuffer(await guest(work.thumb)));
   await artist(path, 'PATCH', { status: 'archived' });
   assert.ok(!(await guest('/portfolio.html')).includes(fields.title));
   await guest(work.thumb, 'GET', null, [401, 403, 404]);
-  await guest(work.cover, 'GET', null, [404]);
-  await guest(work.coverSmall, 'GET', null, [404]);
   await artist(path, 'PATCH', { status: 'trash' });
   assert.equal((await artist(path, 'PATCH', { status: 'draft' })).work.status, 'draft');
   await admin('/api/artists/' + profile.id, 'PATCH', { active: false });
   await artist('/api/studio', 'GET', null, [401, 403]);
   await guest('/api/login', 'POST', { username: member.username, password: member.password }, [401, 403]);
+});
+
+test('设计稿只存原图与一张预览，小图不放大', async t => {
+  const { client, dir } = await fixture(t);
+  const admin = client();
+  await admin('/api/login', 'POST', owner);
+  for (const [file, type] of [['images/zhimo/designs/li-xiang.jpeg', 'image/jpeg'], ['assets/fan.png', 'image/png']]) {
+    const form = await photo(file, type);
+    form.set('kind', 'design');
+    const { work } = await admin('/api/works', 'POST', form);
+    const files = await readdir(join(dir, dirname(work.image)));
+    assert.deepEqual(files.sort(), [basename(work.image), 'thumb.webp']);
+    assert.equal(work.cover, '');
+    assert.equal(work.coverSmall, '');
+    assert.equal(work.srcset, '');
+    const thumb = await sharp(await admin(work.thumb)).metadata();
+    assert.equal(thumb.width, Math.min(640, work.width));
+    assert.equal(thumb.height, Math.round(thumb.width * work.height / work.width));
+  }
 });
 
 test('PNG 和 WebP 可生成缩略图，伪装成图片的文本被拒绝', async t => {
@@ -231,8 +256,9 @@ test('PNG 和 WebP 可生成缩略图，伪装成图片的文本被拒绝', asyn
   const avatar = new Blob([await readFile(join(root, 'images/zhimo/portrait.jpg'))], { type: 'image/jpeg' });
   const saved = await admin('/api/artists/' + user.id + '/avatar', 'POST', avatar);
   assert.ok(Buffer.isBuffer(await client()(saved.artist.avatar)));
-  const webp = (await readdir(join(root, 'assets/previews'))).find(f => f.endsWith('-640.webp'));
-  for (const [file, type] of [['assets/fan.png', 'image/png'], ['assets/previews/' + webp, 'image/webp']]) {
+  const webp = require('../public.cjs').seed().works[0].thumb;
+  assert.match(webp, /^\/assets\/previews\/.*\.webp$/);
+  for (const [file, type] of [['assets/fan.png', 'image/png'], [webp, 'image/webp']]) {
     const { work } = await admin('/api/works', 'POST', await photo(file, type));
     const thumb = await admin(work.thumb);
     assert.equal(thumb.toString('ascii', 8, 12), 'WEBP');

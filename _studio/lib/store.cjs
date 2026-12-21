@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { randomUUID } = require('node:crypto');
+const { refreshStaticPreviews } = require('../../scripts/page-data.cjs');
 
 class InputError extends Error {
   constructor(status, message) {
@@ -58,6 +59,15 @@ function migrateCatalog(data, initial) {
   data.version = 4;
 }
 
+// A new site build can change the preview URL without changing the original.
+// Refresh only file references, never the artist's edits or replacement uploads.
+function refreshStaticMedia(data, initial) {
+  refreshStaticPreviews(data.works, initial.works);
+  const yuqi = data.artists.find(a => a.id === 'yuqi');
+  const portrait = initial.artists.find(a => a.id === 'yuqi')?.avatar;
+  if (yuqi && !yuqi.avatar && portrait) yuqi.avatar = portrait;
+}
+
 // The CLI can initialize an account while the loopback server is running.
 // Notice atomic renames on reads and serialize the short read/modify/write step.
 function openStore(directory, seed) {
@@ -80,8 +90,10 @@ function openStore(directory, seed) {
       throw new Error('本地工作室数据格式不正确，已停止加载。');
     }
     // The next successful edit persists the migration atomically with the edit.
-    if (saved.version < 3) migrateProfiles(saved, seed());
-    if (saved.version < 4) migrateCatalog(saved, seed());
+    const initial = seed();
+    if (saved.version < 3) migrateProfiles(saved, initial);
+    if (saved.version < 4) migrateCatalog(saved, initial);
+    refreshStaticMedia(saved, initial);
     revision = stamp;
     data = saved;
     return data;

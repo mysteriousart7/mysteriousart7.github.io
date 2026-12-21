@@ -7,3 +7,8 @@ node_modules/
 *.log
 
 dist/
+
+# Original files kept locally for artworks managed in the studio.
+/images/yuqi/portrait.png
+/images/yuqi/photos/yi-jian-chun-se.png
+/images/yuqi/photos/zhu-yu-ru-lan.png

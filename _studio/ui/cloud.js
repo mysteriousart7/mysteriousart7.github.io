@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { portraitForSite, refreshStaticPreviews } from '../../scripts/page-data.cjs';
 
 const url = __SUPABASE_URL__;
 const key = __SUPABASE_PUBLISHABLE_KEY__;
@@ -31,17 +32,19 @@ async function encode(image, maxWidth, maxHeight, quality, webp = false) {
   } finally { canvas.width = canvas.height = 0; }
 }
 
-async function addCover(form, key, image, width, height, quality) {
-  // Retry unusually detailed images at smaller dimensions. Keep the original
-  // resolution for the gallery viewer regardless of the cover's byte budget.
+async function addPreview(form, image) {
+  // Photos share one preview between the gallery and the home page.
+  // Reduce only the preview if a detailed image exceeds its byte budget.
+  const design = form.get('kind') === 'design';
+  // The hosted upload API accepts a thumbnail up to 640px on either side.
   for (const factor of [1, .8, .6, .4]) {
-    const blob = await encode(image, width * factor, height * factor, quality, true);
+    const blob = await encode(image, 640 * factor, 640 * factor, design ? .76 : .79, true);
     if (blob.size <= MiB) {
-      form.set(key, blob, key + (blob.type === 'image/webp' ? '.webp' : '.jpg'));
+      form.set('thumb', blob, blob.type === 'image/webp' ? 'thumb.webp' : 'thumb.jpg');
       return;
     }
   }
-  throw Error('无法生成轻量封面，请缩小图片后重试。');
+  throw Error('无法生成 1 MB 以内的预览图，请缩小图片后重试。');
 }
 
 async function prepareMedia(data) {
@@ -62,16 +65,12 @@ async function prepareMedia(data) {
     form.set('width', String(image.width));
     form.set('height', String(image.height));
     form.set('file', await encode(image, 16383, 16383, .94), 'full.jpg');
-    form.set('thumb', await encode(image, 640, 640, .82), 'thumb.jpg');
-    if (form.get('kind') !== 'design') {
-      await addCover(form, 'coverSmall', image, 900, 1440, .80);
-      await addCover(form, 'cover', image, 1600, 2400, .83);
-    }
+    await addPreview(form, image);
     // Leave room for multipart headers and boundaries without buffering a
     // second copy of the entire upload on mobile devices.
     let bytes = 64 * 1024;
     for (const value of form.values()) bytes += typeof value === 'string' ? new Blob([value]).size : value.size;
-    if (bytes > 23 * MiB) throw Error('图片和封面合计过大，请缩小图片后重试。');
+    if (bytes > 23 * MiB) throw Error('图片和预览图合计过大，请缩小图片后重试。');
     return form;
   } finally { image.close(); }
 }
@@ -96,6 +95,13 @@ async function request(endpoint, method, data, token) {
     location.reload();
   }
   if (!response.ok || !result) throw Error(result?.error || '请求未完成，请稍后重试。');
+  if (typeof __STATIC_PREVIEWS__ !== 'undefined') {
+    const works = result.works || (result.work ? [result.work] : []);
+    refreshStaticPreviews(works, __STATIC_PREVIEWS__);
+    for (const artist of [...(result.artists || []), result.user, result.artist]) {
+      if (artist?.avatar) artist.avatar = portraitForSite(artist);
+    }
+  }
   return result;
 }
 
@@ -107,7 +113,7 @@ export async function cloudApi(endpoint, method, data) {
     const catalog = await request('public', 'GET');
     const names = new Map(catalog.artists.map(a => [a.id, a.name]));
     const covers = catalog.works.filter(w => w.kind === 'photo').slice(0, 4)
-      .map(w => ({image:w.image, title:w.title, author:names.get(w.artistId)}));
+      .map(w => ({image:w.thumb || w.image, title:w.title, author:names.get(w.artistId)}));
     return {user:null, covers};
   }
   if (endpoint === 'logout') {

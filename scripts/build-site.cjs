@@ -5,7 +5,7 @@ const path = require('node:path');
 const esbuild = require('esbuild');
 const { seed, render } = require('../_studio/public.cjs');
 const { createHash } = require('node:crypto');
-const { coverPhoto, withCovers, safeImage } = require('./page-data.cjs');
+const { coverPhoto, withCovers, safeImage, refreshStaticPreviews, portraitForSite } = require('./page-data.cjs');
 const coverCatalog = require('./cover-catalog.cjs');
 
 const root = path.join(__dirname, '..');
@@ -34,17 +34,7 @@ function copy(input, output = input) {
 const catalog = seed();
 const local = catalog.works.filter(w => w.kind === 'photo' && w.artistId === 'zhimo')
   .map(w => coverPhoto(w, catalog.artists.find(a => a.id === w.artistId).name));
-const images = new Set();
-for (const photo of local) {
-  images.add(photo.image);
-  images.add(photo.small);
-}
-for (const artist of catalog.artists) if (artist.avatar) images.add(artist.avatar);
-for (const work of catalog.works) {
-  images.add(work.image);
-  images.add(work.thumb);
-  for (const part of work.srcset.split(',')) images.add(part.trim().split(/\s+/)[0]);
-}
+const images = new Set(catalog.works.flatMap(work => [work.image, work.thumb]));
 for (const file of images) {
   if (!/^\/(images|assets\/previews)\/[\w/-]+\.(?:png|jpg|jpeg|webp)$/i.test(file)) throw Error('无法识别的公开图片路径。');
   copy(file.slice(1));
@@ -60,7 +50,9 @@ const options = {
     __SUPABASE_PUBLISHABLE_KEY__: JSON.stringify(key)
   }
 };
-esbuild.buildSync({...options, entryPoints:['_studio/ui/app.js'], outfile:'dist/admin/app.js',format:'esm'});
+const staticPreviews = catalog.works.map(({id, image, thumb}) => ({id, image, thumb}));
+esbuild.buildSync({...options, entryPoints:['_studio/ui/app.js'], outfile:'dist/admin/app.js',format:'esm',
+  define:{...options.define, __STATIC_PREVIEWS__: JSON.stringify(staticPreviews)}});
 
 const fingerprint = content => createHash('sha256').update(content).digest('hex').slice(0, 12);
 const admin = fs.readFileSync(path.join(root, '_studio/ui/index.html'), 'utf8');
@@ -111,6 +103,13 @@ async function buildGallery() {
     const response = await fetch(url + '/functions/v1/studio/gallery', {signal: AbortSignal.timeout(15000)});
     if (!response.ok) throw Error('无法获取当前已发布的作品和纹身师。');
     data = await response.json();
+    refreshStaticPreviews(data.works, catalog.works);
+  }
+  for (const artist of catalog.artists) {
+    if (artist.avatar && data.artists.some(a => a.id === artist.id && portraitForSite(a) === artist.avatar)) {
+      if (!/^\/images\/[\w-]+\/[\w-]+\.(?:png|webp|jpe?g)$/.test(artist.avatar)) throw Error('肖像路径不正确。');
+      copy(artist.avatar.slice(1));
+    }
   }
   const pick = (obj, keys) => Object.fromEntries(keys.map(k => [k, obj[k]]));
   const artists = data.artists.map(a => pick(a, ['englishName','bio','city','specialty','instagram','xiaohongshu','avatar','available','id','name']));

@@ -1,6 +1,6 @@
 'use strict';
 
-const { withMetadata, withCovers, coverPhoto, safeImage, text } = require('../scripts/page-data.cjs');
+const { withMetadata, withCovers, coverPhoto, safeImage, text, portraitForSite } = require('../scripts/page-data.cjs');
 const { formatRate } = require('../scripts/rates.cjs');
 const imagePath = path => safeImage(path) ? text(path) : '';
 
@@ -21,8 +21,7 @@ function card(work, index, author) {
   }).filter(Boolean).join(', ');
   const lazy = index >= 2 && !(work.kind === 'photo' && index < 6 && work.thumb?.startsWith('https://'));
   return `<a class="piece" href="${imagePath(work.image)}" data-work-id="${text(work.id)}" data-artist-id="${text(work.artistId)}" aria-label="${label}" style="--ratio:${ratio}">
-    <span class="thumb"><img src="${imagePath(work.thumb) || imagePath(work.image)}" srcset="${srcset}"
-      sizes="${lazy ? 'auto, ' : ''}(max-width: 900px) 43vw, min(21vw, 400px)"
+    <span class="thumb"><img src="${imagePath(work.thumb) || imagePath(work.image)}"${srcset ? ' srcset="' + srcset + '" sizes="(max-width: 900px) 43vw, min(21vw, 400px)"' : ''}
       width="${Number(width)}" height="${Number(height)}" loading="${lazy ? 'lazy' : 'eager'}"
       decoding="async" alt="${text(work.description)}">
       <svg class="icon" aria-hidden="true"><use href="#icon-view"/></svg></span>
@@ -52,7 +51,7 @@ function gallery(group, works, authors) {
 function profile(artist, hasWork) {
   const name = text(artist.name);
   const rate = formatRate(artist.id);
-  const portrait = imagePath(artist.avatar);
+  const portrait = imagePath(portraitForSite(artist));
   const initials = /^[a-z]+$/i.test(artist.name) ? artist.name.slice(0, 2) : [...artist.name].at(-1);
   const details = [artist.englishName, artist.city, artist.specialty].filter(Boolean).map(text).join(' · ');
   const contacts = [artist.instagram && 'Instagram ' + artist.instagram,

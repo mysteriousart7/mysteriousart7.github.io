@@ -54,6 +54,39 @@ test('旧工作台更新素材路径，保留编辑、停用和自行上传的�
   assert.deepEqual(openStore(dir, seed).data, store.data);
 });
 
+test('已保存的工作台同步静态预览和空头像，保留个人编辑、替换上传与其他作品', t => {
+  const dir = directory(t);
+  const file = join(dir, 'studio.json');
+  const template = seed();
+  const portrait = '/images/yuqi/portrait.webp';
+  template.artists.find(a => a.id === 'yuqi').avatar = portrait;
+  for (const work of template.works) {
+    work.thumb = '/assets/previews/' + work.id + '.webp';
+    work.srcset = '';
+  }
+  const saved = { ...seed(), version: 4, passwords: {} };
+  const artist = saved.artists.find(a => a.id === 'yuqi');
+  Object.assign(artist, { avatar: '', bio: '保留简介', name: '保留艺名' });
+  Object.assign(saved.works[0], { thumb: '/assets/previews/old.webp', srcset: '/assets/previews/old.webp 320w',
+    status: 'draft', title: '新标题', date: '2021-10-12' });
+  Object.assign(saved.works[1], { image: '/media/custom/full.jpg', thumb: '/media/custom/320.webp',
+    srcset: '/media/custom/320.webp 320w', cover: '/media/custom/cover.webp' });
+  saved.works.push({ ...saved.works[0], id: 'other' });
+  writeFileSync(file, JSON.stringify(saved));
+  const store = openStore(dir, () => template);
+  assert.deepEqual(store.data.works[0], { ...saved.works[0], thumb: template.works[0].thumb, srcset: '' });
+  assert.deepEqual(store.data.works.slice(1), saved.works.slice(1));
+  assert.deepEqual(store.data.artists.find(a => a.id === 'yuqi'), { ...artist, avatar: portrait });
+  assert.deepEqual(JSON.parse(readFileSync(file)), saved);
+
+  // A later reload must update fresh preview references but keep any custom portrait.
+  artist.avatar = '/media/custom/full.webp';
+  template.works[0].thumb = '/assets/previews/refreshed.webp';
+  writeFileSync(file, JSON.stringify(saved));
+  assert.equal(store.data.works[0].thumb, template.works[0].thumb);
+  assert.deepEqual(store.data.artists.find(a => a.id === 'yuqi'), artist);
+});
+
 test('只有管理员能为预置档案开通一次登录，原有资料随账号保留', async t => {
   const dir = directory(t);
   const store = openStore(dir, seed);

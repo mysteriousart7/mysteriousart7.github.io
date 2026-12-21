@@ -32,13 +32,13 @@ function seed() {
     const title = card.match(/<strong>([^<]+)<\/strong>/)[1];
     const placement = card.match(/<small>(.*?)<\/small>/)[1];
     const date = card.match(/<time datetime="(\d{4}-\d{2}-\d{2})"/)?.[1] || '';
-    const [, thumb, srcset] = card.match(/<img src="\.([^"]+)" srcset="([^"]+)"/);
+    const [, thumb] = card.match(/<img src="\.([^"]+)"/);
     const [, width, height] = card.match(/width="(\d+)" height="(\d+)"/);
     return {
       id, artistId,
       title, description: card.match(/alt="([^"]*)"/)[1], kind, placement,
       style: '', color: '', size: '', date, featured: false, consent: false, status: 'published',
-      image, thumb, srcset: srcset.replaceAll('./assets/', '/assets/'),
+      image, thumb, srcset: '',
       width: Number(width), height: Number(height), createdAt: timestamp, updatedAt: timestamp
     };
   });

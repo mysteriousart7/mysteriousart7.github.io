@@ -1,6 +1,7 @@
 'use strict';
 
 const { renderPage } = require('./render.cjs');
+const { refreshStaticPreviews } = require('../scripts/page-data.cjs');
 const initial = __PUBLIC_CATALOG__;
 const endpoint = __SUPABASE_URL__ + '/functions/v1/studio/gallery';
 
@@ -16,6 +17,7 @@ async function refreshCatalog() {
 
   function apply(data, filter = false) {
     if (!Array.isArray(data?.artists) || !Array.isArray(data?.works)) return;
+    refreshStaticPreviews(data.works, initial.works);
     const serialized = JSON.stringify(data);
     if (!filter && serialized === displayed) return;
     const fragment = document.createElement('template');

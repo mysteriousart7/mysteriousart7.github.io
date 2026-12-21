@@ -6,8 +6,7 @@ const { existsSync, mkdirSync, readFileSync, writeFileSync } = require('node:fs'
 const sharp = require('sharp');
 
 const pages = ['photos.html', 'designs.html', 'portfolio.html'];
-const widths = [320, 480, 640];
-const webp = { quality: 76, effort: 5 };
+const {preview, settings} = require('./preview.cjs');
 const staged = process.argv.includes('--staged');
 const git = (...args) => execFileSync('git', args, { maxBuffer: 64 * 1024 * 1024 });
 const source = path => staged ? git('show', ':' + path) : readFileSync(path);
@@ -15,35 +14,17 @@ const tracked = staged && new Set(git('ls-files', '-z', '--', 'assets/previews/'
 const thumbnails = new Map();
 const updates = new Map();
 
-// A changed source gets fresh URLs. Identical images across pages share one set.
+// Reuse a single, versioned WebP in the category, portfolio and home pages.
 async function previews(path) {
   const input = source(path);
-  const hash = createHash('sha256').update(input).update(JSON.stringify(webp)).digest('hex').slice(0, 12);
-  const meta = await sharp(input).metadata();
-  const { width, height } = meta.autoOrient;
-  // Keep the larger home covers out of the gallery's responsive srcset.
-  if (path.includes('/photos/')) {
-    for (const [label, w, h, quality] of [['sm', 900, 1440, 80], ['lg', 1600, 2400, 83]]) {
-      const file = 'assets/previews/' + hash + '-hero-' + label + '.webp';
-      if (staged ? !tracked.has(file) : !existsSync(file)) {
-        const data = await sharp(input).autoOrient().resize({
-          width: w, height: h, fit: 'inside', withoutEnlargement: true
-        }).webp({quality, effort: 5}).toBuffer();
-        updates.set(file, data);
-      }
-    }
-  }
-  const variants = [];
-  for (const w of new Set(widths.map(size => Math.min(size, width)))) {
-    const file = 'assets/previews/' + hash + '-' + w + '.webp';
-    if (staged ? !tracked.has(file) : !existsSync(file)) {
-      const data = await sharp(input).autoOrient().resize({ width: w }).webp(webp).toBuffer();
-      updates.set(file, data);
-    }
-    variants.push({ url: './' + file, w });
-  }
-  const srcset = variants.map(v => v.url + ' ' + v.w + 'w').join(', ');
-  return { src: variants[0].url, srcset, width, height, hash };
+  const photo = path.includes('/photos/');
+  const hash = createHash('sha256').update(input).update(JSON.stringify(settings(photo))).digest('hex').slice(0, 12);
+  const { width, height } = (await sharp(input).metadata()).autoOrient;
+  const name = path.replace(/^images\//, '').replace(/\.[^.]+$/, '').replaceAll('/', '-');
+  if (!/^[\w-]+$/.test(name)) throw Error('Unsupported artwork filename: ' + path);
+  const file = 'assets/previews/' + name + '-' + hash + '.webp';
+  if (staged ? !tracked.has(file) : !existsSync(file)) updates.set(file, await preview(input, photo));
+  return { src: './' + file, width, height, hash };
 }
 
 async function generate() {
@@ -62,11 +43,10 @@ async function generate() {
       const path = decodeURIComponent(href);
       if (path.split('/').includes('..')) throw Error('Invalid image path in ' + page);
       if (!thumbnails.has(path)) thumbnails.set(path, await previews(path));
-      const { src, srcset, width, height, hash } = thumbnails.get(path);
+      const { src, width, height, hash } = thumbnails.get(path);
 
       const lazy = count++ >= 2;
-      const sizes = (lazy ? 'auto, ' : '') + '(max-width: 900px) 43vw, min(21vw, 400px)';
-      const img = '<img src="' + src + '" srcset="' + srcset + '" sizes="' + sizes + '"' +
+      const img = '<img src="' + src + '"' +
         ' width="' + width + '" height="' + height + '" loading="' + (lazy ? 'lazy' : 'eager') +
         '" decoding="async" data-version="' + hash + '" alt=' + alt + '>';
       updated += html.slice(offset, match.index) + card
@@ -85,6 +65,16 @@ async function generate() {
   mkdirSync('assets/previews', { recursive: true });
   for (const [file, data] of updates) writeFileSync(file, data);
   if (staged && updates.size) git('add', '--', ...updates.keys());
+  if (staged) {
+    // Drop only earlier, tracked exports for an artwork we have regenerated.
+    // Never touch originals, unrelated files or locally modified previews.
+    const active = new Set([...thumbnails.values()].map(item => item.src.slice(2)));
+    const stem = file => file.replace(/-[a-f0-9]{12}\.webp$/, '');
+    const stems = new Set([...active].map(stem));
+    const obsolete = [...tracked].filter(file => !active.has(file) &&
+      /-[a-f0-9]{12}\.webp$/.test(file) && stems.has(stem(file)));
+    if (obsolete.length) git('rm', '--quiet', '--', ...obsolete);
+  }
   console.log(thumbnails.size + ' artworks, ' + updates.size + ' files updated.');
 }
 

@@ -45,12 +45,34 @@ function publicImage(path) {
   return url.href;
 }
 
-// The gallery preview and both home sizes share the original's content hash.
+// The deployed snapshot owns URLs for its own static files. Cached catalogs
+// may still point to older sizes. Never replace a work uploaded in the studio.
+function refreshStaticPreviews(works, originals) {
+  const byId = new Map(originals.map(w => [w.id, w]));
+  for (const work of works) {
+    const source = byId.get(work.id);
+    if (!source?.thumb || !source.image?.startsWith('/images/') || source.image !== work.image) continue;
+    work.thumb = source.thumb;
+    work.srcset = source.srcset || '';
+  }
+}
+
+// This treatment belongs to one source portrait. A later upload, cleared
+// portrait or disabled profile must never be replaced by the old picture.
+function portraitForSite(artist) {
+  const version = '01d2e877-9f2a-4ddd-9807-f8df04d9ab3a';
+  const image = artist.avatar;
+  if (artist.id === 'yuqi' && (image === galleryEndpoint + '/artist/yuqi/avatar?v=' + version ||
+      (typeof image === 'string' && image.startsWith(storage + 'sign/studio-media/' + version + '/avatar.webp?')))) {
+    return '/images/yuqi/portrait.webp';
+  }
+  return image;
+}
+
+// The home page and gallery use the same preview. Keep old uploads readable.
 function coverPhoto(work, artist = work.artist) {
   const { id, title, description, thumb } = work;
-  const base = work.image.startsWith('/images/') && thumb?.match(/^(\.?\/assets\/previews\/[a-f0-9]{12})-\d+\.webp$/)?.[1];
-  if (base) return { id, title, artist, description, image: base + '-hero-lg.webp', small: base + '-hero-sm.webp' };
-  // Older local uploads have only a gallery srcset.
+  if (work.image.startsWith('/images/') && thumb) return {id, title, artist, description, image:thumb, small:thumb};
   const preview = work.srcset?.split(',').pop().trim().split(/\s+/)[0];
   const image = work.cover || preview || work.thumb || work.image;
   return { id, title, artist, description, image, small: work.coverSmall || image };
@@ -185,4 +207,4 @@ function withMetadata(pathname, html) {
   });
 }
 
-module.exports = { pages, withMetadata, withCovers, coverPhoto, visibleWorks, safeImage, text };
+module.exports = { pages, withMetadata, withCovers, coverPhoto, visibleWorks, safeImage, text, refreshStaticPreviews, portraitForSite };

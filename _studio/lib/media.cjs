@@ -8,6 +8,7 @@ const { promisify } = require('node:util');
 const sharp = require('sharp');
 const { InputError, check, canManage } = require('./store.cjs');
 const { coverPhoto } = require('../../scripts/page-data.cjs');
+const { preview } = require('../../scripts/preview.cjs');
 
 const run = promisify(execFile);
 const maxBytes = 20 * 1024 * 1024;
@@ -56,23 +57,13 @@ async function decode(input, directory, avatar, photo) {
     if (avatar) {
       const bytes = await source.resize({ width: 800, height: 800, fit: 'inside', withoutEnlargement: true })
         .webp({quality: 78}).toBuffer();
-      return {files:new Map([['full.webp',bytes]]), widths:[], width, height};
+      return { files: new Map([['full.webp', bytes]]), width, height };
     }
     const full = meta.hasAlpha ? await source.webp({ lossless: true }).toBuffer() :
       await source.jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer();
     const files = new Map([[meta.hasAlpha ? 'full.webp' : 'full.jpg', full]]);
-    const widths = avatar ? [] : [...new Set([320, 480, 640].map(w => Math.min(w, width)))];
-    for (const w of widths) {
-      files.set(w + '.webp', await sharp(input, options).autoOrient().resize({ width: w }).webp({ quality: 76 }).toBuffer());
-    }
-    if (photo) {
-      for (const [name, w, h, quality] of [['cover-small', 900, 1440, 80], ['cover', 1600, 2400, 83]]) {
-        files.set(name + '.webp', await sharp(input, options).autoOrient().resize({
-          width: w, height: h, fit: 'inside', withoutEnlargement: true
-        }).webp({quality}).toBuffer());
-      }
-    }
-    return { files, widths, width, height };
+    files.set('thumb.webp', await preview(input, photo));
+    return { files, width, height };
   } catch (e) {
     if (e instanceof InputError) throw e;
     throw new InputError(400, '图片无法读取，请确认文件完整或转换成 JPEG 后重试。');
@@ -86,7 +77,7 @@ function mayRead(data, user, url) {
   if (data.artists.some(a => a.avatar === url && (a.active || owns(a.id)))) return true;
   return data.works.some(w =>
     (owns(w.artistId) || (w.status === 'published' && visible(w.artistId))) &&
-    (w.image === url || w.thumb === url || w.srcset.split(',').some(v => v.trim().split(/\s/)[0] === url) ||
+    (w.image === url || w.thumb === url || w.srcset?.split(',').some(v => v.trim().split(/\s/)[0] === url) ||
       (w.kind === 'photo' && [coverPhoto(w).image, coverPhoto(w).small].includes(url))));
 }
 
@@ -97,7 +88,7 @@ function createMedia(directory) {
     check(processing < 3, 429, '正在处理其他图片，请稍后重试。');
     processing++;
     try {
-      const { files, widths, width, height } = await decode(input, directory, avatar, photo);
+      const { files, width, height } = await decode(input, directory, avatar, photo);
       const id = randomUUID();
       const folder = path.join(root, id);
       await fs.mkdir(folder, { mode: 0o700, recursive: true });
@@ -112,9 +103,8 @@ function createMedia(directory) {
       const prefix = '/media/' + id + '/';
       const image = prefix + files.keys().next().value;
       if (avatar) return { avatar: image };
-      return { image, width, height, thumb: prefix + widths[0] + '.webp',
-        cover: photo ? prefix + 'cover.webp' : '', coverSmall: photo ? prefix + 'cover-small.webp' : '',
-        srcset: widths.map(w => prefix + w + '.webp ' + w + 'w').join(', ') };
+      const thumb = prefix + 'thumb.webp';
+      return { image, width, height, thumb, cover: photo ? thumb : '', coverSmall: photo ? thumb : '', srcset: '' };
     } finally { processing--; }
   }
 

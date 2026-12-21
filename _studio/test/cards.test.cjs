@@ -9,6 +9,26 @@ const { renderPage } = require('../render.cjs');
 const page = name => readFileSync(join(__dirname, '../..', name + '.html'), 'utf8');
 const cards = html => [...html.matchAll(/<a class="piece" [\s\S]*?<\/a>/g)].map(match => match[0]);
 
+test('缓存中的旧目录只更新相同原图的静态预览，后台更换的图片不受影响', () => {
+  const {refreshStaticPreviews, portraitForSite} = require('../../scripts/page-data.cjs');
+  const {works} = require('../public.cjs').seed();
+  const saved = [{...works[0], thumb:'/old.webp', srcset:'old.webp 320w'},
+    {...works[1], image:'/media/new/full.jpg', thumb:'/media/new/thumb.webp'}];
+  refreshStaticPreviews(saved, works);
+  assert.equal(saved[0].thumb, works[0].thumb);
+  assert.equal(saved[0].srcset, '');
+  assert.equal(saved[1].thumb, '/media/new/thumb.webp');
+  const version = '01d2e877-9f2a-4ddd-9807-f8df04d9ab3a';
+  const base = 'https://dpnehieoqdnxeaqdmrqp.supabase.co/';
+  const avatar = base + 'functions/v1/studio/gallery/artist/yuqi/avatar?v=' + version;
+  assert.equal(portraitForSite({id:'yuqi', avatar}), '/images/yuqi/portrait.webp');
+  const signed = base + 'storage/v1/object/sign/studio-media/' + version + '/avatar.webp?token=example';
+  assert.equal(portraitForSite({id:'yuqi', avatar:signed}), '/images/yuqi/portrait.webp');
+  assert.equal(portraitForSite({id:'uu', avatar}), avatar);
+  assert.equal(portraitForSite({id:'yuqi', avatar:''}), '');
+  assert.equal(portraitForSite({id:'yuqi', avatar:avatar + '2'}), avatar + '2');
+});
+
 test('三处作品详情均内嵌原图，不显示数量或另开原图的链接', () => {
   const {render, seed} = require('../public.cjs');
   const data = seed();

@@ -20,9 +20,8 @@ test('首页公开登录入口，静态和动态页面的封面都取自实拍',
     assert.doesNotMatch(html, /rel="preload"[^>]+as="image"/);
     assert.deepEqual(pool(html).map(p => p.id), photos.map(w => w.id));
     for (const [i, cover] of pool(html).entries()) {
-      const base = photos[i].thumb.replace(/-\d+\.webp$/, '-hero-');
-      assert.equal(cover.image.replace(/^\./, ''), base + 'lg.webp');
-      assert.equal(cover.small.replace(/^\./, ''), base + 'sm.webp');
+      assert.equal(cover.image.replace(/^\./, ''), photos[i].thumb);
+      assert.equal(cover.small, cover.image);
       for (const url of [cover.image, cover.small]) {
         assert.ok(readFileSync(join(__dirname, '../..', url)).length < readFileSync(join(__dirname, '../..', photos[i].image)).length);
       }

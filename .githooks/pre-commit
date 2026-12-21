@@ -1,6 +1,6 @@
 #!/bin/sh
 set -eu
-if ! git diff --cached --quiet -- images/ photos.html designs.html portfolio.html scripts/thumbnails.cjs; then
+if ! git diff --cached --quiet -- images/ photos.html designs.html portfolio.html scripts/thumbnails.cjs scripts/preview.cjs; then
   node scripts/thumbnails.cjs --staged
 fi
 if ! git diff --cached --quiet -- index.html artist.html photos.html designs.html portfolio.html faq.html scripts/metadata.cjs scripts/page-data.cjs scripts/rates.cjs; then

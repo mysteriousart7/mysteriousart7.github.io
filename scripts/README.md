@@ -18,15 +18,17 @@ git config --local core.hooksPath .githooks
 | 目恒 | `images/muheng/photos/` | `images/muheng/designs/` |
 | 与栖 | `images/yuqi/photos/` | `images/yuqi/designs/` |
 
-个人肖像放在对应纹身师目录下，例如 `images/zhimo/portrait.jpg`。原始标志、题字与常见问题页的品牌图放在 `assets/brand/`。共用的页面图标位于 `assets/`，自动生成的 WebP 文件位于 `assets/previews/`，备用题字、印章和旧版 JPG 缩略图保留在 `assets/backup/`。
+个人肖像放在对应纹身师目录下，例如 `images/zhimo/portrait.jpg`。原始标志、题字与常见问题页的品牌图放在 `assets/brand/`。共用的页面图标位于 `assets/`，自动生成的 WebP 文件位于 `assets/previews/`，备用题字和印章保留在 `assets/backup/`。
 
 ## 新增静态作品
 
 把原图放在对应目录，用小写字母、数字和短横线命名。复制所属分类页和 `portfolio.html` 中的 `<a class="piece">` 作品卡片。两处须使用同一个新的 `data-work-id`，并更新原图链接、作品名、部位、纹身师署名、`aria-label` 和 `alt`。替换原图时保留该作品的编号。只放文件不会自动在网页上新增作品。
 
-提交原图与页面时，钩子会从已暂存的原图生成最多三种宽度的作品集缩略图，更新卡片中的预览地址和宽高，并一起提交。纹身实拍另存两种首页 WebP 封面。手机版最大 900 × 1440，桌面版最大 1600 × 2400，保持比例且不放大小图。未暂存的页面修改不会自动提交。GitHub 网页端直接编辑不会运行本地钩子。
+一件静态作品保留原图和一张带版本标识的 WebP 预览。实拍预览限制在 1200 × 1800 内，设计稿限制在 640 × 1800 内，保持比例且不放大小图。首页与作品集共用实拍预览，打开作品详情后再加载原图。提交时钩子从暂存的原图生成预览并同步各页。直接在 GitHub 上编辑不会运行本地钩子。
 
 需要在提交前本地预览时，执行 `npm run thumbnails` 和 `npm run metadata`。后者也会从 `photos.html` 同步首页的随机实拍清单。原图保持不变。本地工作台在启动时读取模板，修改 HTML 后重启服务即可加载新模板。已有账号的工作台通过后台维护作品，不重复导入静态作品。
+
+工作台上传的与栖实拍由私有图库提供。本机 images/yuqi/ 内的原始 PNG 不随网站发布。与栖的黑白肖像使用 portrait.webp，绑定对应的原照片版本。工作台日后换头像时会优先显示新照片。
 
 ## 日期和署名
 
