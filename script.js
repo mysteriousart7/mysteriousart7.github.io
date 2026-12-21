@@ -69,58 +69,58 @@ if (viewer && typeof viewer.showModal === 'function') setupGallery(viewer);
 
 // 普通链接在禁用 JavaScript 时仍可打开原图。
 function setupGallery(viewer) {
-  let large = $('#photo-large');
-  const original = $('.open-original', viewer);
+  const frame = $('.viewer-frame', viewer);
+  const zoom = $('.photo-zoom', frame);
+  const large = $('#photo-large', zoom);
+  const retry = $('.photo-retry', frame);
   let works = [];
   let workIndex = 0;
-  let pending;
 
-  function cancelLoad() {
-    if (!pending) return;
-    pending.onload = pending.onerror = null;
-    pending.removeAttribute('src');
-    pending = null;
-  }
-
-  function loadOriginal(piece, preview, description) {
-    cancelLoad();
-    // Keep the selected thumbnail visible until its own full-size image is ready.
-    large.src = preview.currentSrc || preview.src;
-    large.alt = description;
-    const url = new URL(piece.href);
-    if (preview.dataset.version) url.searchParams.set('v', preview.dataset.version);
-    original.href = url.href;
-    original.textContent = '原图加载中…';
-    const full = new Image();
-    pending = full;
-    full.alt = description;
-    full.id = 'photo-large';
-    full.onload = () => {
-      full.onload = full.onerror = null;
-      large.replaceWith(full);
-      large = full;
-      pending = null;
-      original.textContent = '查看原尺寸 ↗';
-    };
-    full.onerror = () => {
-      pending = null;
-      original.textContent = '重试打开原图 ↗';
-    };
-    full.src = original.href;
-  }
+  // Fit the whole original in the viewport. Inspect the chosen point at 1:1
+  // using the same file, with native scrolling on both axes.
+  const zoomed = () => zoom.getAttribute('aria-pressed') === 'true';
+  zoom.addEventListener('click', event => {
+    const expand = !zoomed();
+    const rect = large.getBoundingClientRect();
+    const x = event.detail ? (event.clientX - rect.left) / rect.width : .5;
+    const y = event.detail ? (event.clientY - rect.top) / rect.height : .5;
+    zoom.setAttribute('aria-pressed', String(expand));
+    if (expand) {
+      frame.scrollLeft = large.naturalWidth * x - frame.clientWidth / 2;
+      frame.scrollTop = large.naturalHeight * y - frame.clientHeight / 2;
+    }
+  });
+  large.addEventListener('load', async () => {
+    const source = large.currentSrc;
+    // Keep the backdrop until the full image is ready to paint. Switching
+    // works or closing the dialog can interrupt an in-progress decode.
+    try { await large.decode(); } catch { /* Fall back to the loaded image. */ }
+    if (source !== large.src || !large.naturalWidth) return;
+    zoom.hidden = false;
+    frame.style.backgroundImage = '';
+  });
+  large.addEventListener('error', () => {
+    if (large.hasAttribute('src')) retry.hidden = false;
+  });
+  retry.addEventListener('click', () => showWork(workIndex));
 
   function showWork(index) {
     workIndex = (index + works.length) % works.length;
     const piece = works[workIndex];
     const title = $('strong', piece).textContent;
-    const category = $('h1, h2', piece.closest('section')).textContent;
     const preview = $('img', piece);
     const note = preview.alt;
     const author = '纹身师 · ' + $('.work-artist', piece).textContent;
     const placement = $('small', piece)?.textContent;
     const date = $('time', piece)?.textContent;
-    loadOriginal(piece, preview, [title, author, placement, date, note].filter(Boolean).join('，'));
-    $('.work-index').textContent = category + '　' + (workIndex + 1) + ' / ' + works.length;
+    const url = new URL(piece.href);
+    if (preview.dataset.version) url.searchParams.set('v', preview.dataset.version);
+    zoom.setAttribute('aria-pressed', 'false');
+    zoom.hidden = retry.hidden = true;
+    // The card is only a backdrop while the original is in flight.
+    frame.style.backgroundImage = 'url(' + JSON.stringify(preview.currentSrc || preview.src) + ')';
+    large.alt = [title, author, placement, date, note].filter(Boolean).join('，');
+    large.src = url.href;
     $('#photo-title').textContent = title;
     $('.viewer-artist', viewer).textContent = [author, placement, date].filter(Boolean).join('　/　');
     $('.work-note').textContent = note;
@@ -136,18 +136,19 @@ function setupGallery(viewer) {
     viewer.showModal();
   });
   $$('[data-work]').forEach(button => button.addEventListener('click', () => showWork(workIndex + Number(button.dataset.work))));
-  swipe($('.viewer-stage'), step => showWork(workIndex + step));
+  swipe($('.viewer-stage'), step => { if (!zoomed()) showWork(workIndex + step); });
   $('.close', viewer).addEventListener('click', () => viewer.close());
   viewer.addEventListener('close', () => {
     if (viewer.open) return;
-    cancelLoad();
     large.removeAttribute('src');
+    frame.style.backgroundImage = '';
+    works = [];
   });
   viewer.addEventListener('click', event => {
     if (event.target === viewer || event.target.classList.contains('viewer-inner')) viewer.close();
   });
   viewer.addEventListener('keydown', event => {
-    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.altKey || event.metaKey || event.ctrlKey || zoomed()) return;
     if (event.key === 'ArrowLeft') showWork(workIndex - 1);
     if (event.key === 'ArrowRight') showWork(workIndex + 1);
   });
