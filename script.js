@@ -3,12 +3,6 @@
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
 
-// On GitHub Pages the catalog may be refreshed before hooks are bound.
-function whenCatalogReady(start) {
-  if (window.studioCatalogReady) window.studioCatalogReady.then(start);
-  else start();
-}
-
 const header = $('.masthead');
 const menu = $('.menu-button');
 const compactNav = window.matchMedia('(max-width: 900px)');
@@ -60,13 +54,13 @@ if (copyName && navigator.clipboard?.writeText) {
 }
 
 const viewer = $('#viewer');
-if (viewer && typeof viewer.showModal === 'function') whenCatalogReady(() => setupGallery(viewer));
+if (viewer && typeof viewer.showModal === 'function') setupGallery(viewer);
 
 // 普通链接在禁用 JavaScript 时仍可打开原图。
 function setupGallery(viewer) {
   let large = $('#photo-large');
   const original = $('.open-original', viewer);
-  const works = $$('.piece');
+  let works = [];
   let workIndex = 0;
   let pending;
 
@@ -111,20 +105,24 @@ function setupGallery(viewer) {
     const category = $('h1, h2', piece.closest('section')).textContent;
     const preview = $('img', piece);
     const note = preview.alt;
-    const author = $('.work-artist', piece).textContent;
-    loadOriginal(piece, preview, [title, author, note].join('，'));
+    const author = '纹身师 · ' + $('.work-artist', piece).textContent;
+    const placement = $('small', piece)?.textContent;
+    const date = $('time', piece)?.textContent;
+    loadOriginal(piece, preview, [title, author, placement, date, note].filter(Boolean).join('，'));
     $('.work-index').textContent = category + '　' + (workIndex + 1) + ' / ' + works.length;
     $('#photo-title').textContent = title;
-    $('.viewer-artist', viewer).textContent = author;
+    $('.viewer-artist', viewer).textContent = [author, placement, date].filter(Boolean).join('　/　');
     $('.work-note').textContent = note;
   }
-  works.forEach((piece, index) => {
-    piece.addEventListener('click', event => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
-      event.preventDefault();
-      showWork(index);
-      viewer.showModal();
-    });
+  // The initial HTML is interactive immediately. A background refresh can
+  // replace cards, so collect the current list when opening the viewer.
+  document.addEventListener('click', event => {
+    const piece = event.target.closest('a.piece');
+    if (!piece || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    works = $$('.piece');
+    showWork(works.indexOf(piece));
+    viewer.showModal();
   });
   $$('[data-work]').forEach(button => button.addEventListener('click', () => showWork(workIndex + Number(button.dataset.work))));
   swipe($('.viewer-stage'), step => showWork(workIndex + step));
