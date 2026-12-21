@@ -54,7 +54,7 @@ export function editWork(studio, existing, refresh) {
           <img alt="作品预览" hidden>
           <span class="change" hidden>更换图片</span>
         </label>
-        <p class="hint fine">支持 JPG、PNG、WebP、AVIF、HEIC，每张最多 20 MB。自动生成缩略图。</p>
+        <p class="hint fine">支持 JPG、PNG、WebP、AVIF、HEIC，每张最多 20 MB。自动生成缩略图。新作品默认使用文件修改日期，可在下方调整。</p>
       </div>
       <div class="editor-fields grid">
         ${!existing && studio.artists.length > 1 ? `<label class="field wide"><span>所属纹身师</span><select name="artistId">${options(owners,work.artistId)}</select></label>` : ''}
@@ -64,13 +64,14 @@ export function editWork(studio, existing, refresh) {
         <label class="field wide"><span>作品名称</span><input name="title" maxlength="100" placeholder="为作品命名" value="${esc(work.title)}"></label>
         <label class="field wide"><span>一句话简介</span><textarea rows="3" name="description" placeholder="简要描述画面与设计灵感" maxlength="500">${esc(work.description)}</textarea></label>
         ${choices('纹身部位','placement',work.placement,placements)}
+        ${field('作品日期','date',work.date,'type="date"')}
         <details class="wide">
-          <summary>更多信息<span>风格、色彩、尺寸与日期</span></summary>
+          <summary>更多信息<span>风格、色彩与尺寸</span></summary>
           <div class="grid">
             ${field('风格','style',work.style,'placeholder="如 新中式、水墨" maxlength="160"')}
             ${field('色彩','color',work.color,'placeholder="如 黑金" maxlength="80"')}
             ${field('尺寸','size',work.size,'placeholder="如 15 × 20 cm" maxlength="80"')}
-            ${field('完成日期','date',work.date,'type="date"')}
+
           </div>
         </details>
         <label class="check wide"><input name="featured" type="checkbox" ${work.featured ? 'checked':''}>设为精选作品</label>
@@ -94,7 +95,8 @@ export function editWork(studio, existing, refresh) {
   const zone = $('.picker',form);
   const image = $('img',zone);
   const queue = $('.queue',form);
-  let files = [], index = 0, url, dirty = false;
+  let files = [], index = 0, url, dirty = false, dateEdited = false;
+  form.elements.date.addEventListener('input', () => { dateEdited = true; });
   function showImage(src) {
     $('.prompt',zone).hidden = true;
     image.hidden = false;
@@ -112,6 +114,12 @@ export function editWork(studio, existing, refresh) {
     if (url) URL.revokeObjectURL(url);
     url = URL.createObjectURL(files[index]);
     showImage(url);
+    // Browser File exposes lastModified, not the filesystem creation time.
+    // Never override a date the artist entered or an existing work's date.
+    if (!existing && !dateEdited) {
+      const d = new Date(files[index].lastModified || Date.now());
+      form.elements.date.value = [d.getFullYear(), String(d.getMonth()+1).padStart(2,'0'), String(d.getDate()).padStart(2,'0')].join('-');
+    }
     queue.textContent = files.length > 1 ? `第 ${index+1} / ${files.length} 张，逐张保存` : states[work.status] || '';
     form.elements.consent.checked = false;
     dirty = true;
@@ -172,6 +180,7 @@ export function editWork(studio, existing, refresh) {
     await send(data,work.id);
     if (index + 1 < files.length) {
       index++;
+      dateEdited = false;
       for (const key of ['title','description']) form.elements[key].value = '';
       form.elements.featured.checked = false;
       showFile();

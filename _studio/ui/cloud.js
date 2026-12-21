@@ -56,7 +56,7 @@ async function prepareMedia(data) {
     if (image.width * image.height > 60_000_000 || Math.max(image.width, image.height) > 16383) {
       throw Error('图片尺寸过大，请缩小到 6000 万像素以内，最长边不超过 16383 像素。');
     }
-    if (avatar) return await encode(image, 1000, 1000, .9);
+    if (avatar) return await encode(image, 800, 800, .78, true);
     const form = new FormData();
     for (const [k,v] of data) if (typeof v === 'string') form.set(k,v);
     form.set('width', String(image.width));

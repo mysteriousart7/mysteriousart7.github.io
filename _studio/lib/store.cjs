@@ -43,6 +43,21 @@ function migrateProfiles(data, { artists, works }) {
   data.version = 3;
 }
 
+// Fill in only the old placeholders. Subsequent studio edits, including
+// clearing a date or a biography, take precedence after this one-time upgrade.
+function migrateCatalog(data, initial) {
+  const dates = new Map(initial.works.map(w => [w.id, w]));
+  for (const work of data.works) {
+    const source = dates.get(work.id);
+    if (!work.date && source?.date && source.image === work.image) work.date = source.date;
+  }
+  for (const artist of data.artists) {
+    const source = initial.artists.find(a => a.id === artist.id && a.name === artist.name);
+    if (!artist.bio && source?.bio && ['yuqi','uu','muheng'].includes(artist.id)) artist.bio = source.bio;
+  }
+  data.version = 4;
+}
+
 // The CLI can initialize an account while the loopback server is running.
 // Notice atomic renames on reads and serialize the short read/modify/write step.
 function openStore(directory, seed) {
@@ -57,15 +72,16 @@ function openStore(directory, seed) {
     if (!stat) {
       if (data) throw new Error('工作室数据文件已移走，请检查后重新启动。');
       const { artists, works } = seed();
-      data = { version: 3, artists, works, passwords: {} };
+      data = { version: 4, artists, works, passwords: {} };
       return data;
     }
     const saved = JSON.parse(fs.readFileSync(file, 'utf8'));
-    if (![1, 2, 3].includes(saved.version) || !saved.artists?.length || !saved.passwords || !Array.isArray(saved.works)) {
+    if (![1, 2, 3, 4].includes(saved.version) || !saved.artists?.length || !saved.passwords || !Array.isArray(saved.works)) {
       throw new Error('本地工作室数据格式不正确，已停止加载。');
     }
     // The next successful edit persists the migration atomically with the edit.
     if (saved.version < 3) migrateProfiles(saved, seed());
+    if (saved.version < 4) migrateCatalog(saved, seed());
     revision = stamp;
     data = saved;
     return data;

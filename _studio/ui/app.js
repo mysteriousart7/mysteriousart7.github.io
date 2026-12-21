@@ -72,7 +72,7 @@ function cards(items) {
       ${work.featured? `<span class="featured" title="精选">${icon('star')}</span>`:''}
     </span>
     <span class="card-line"><strong>${esc(work.title || '未命名作品')}</strong>${icon('design')}</span>
-    <span class="meta">${esc([work.placement,person(work.artistId)?.name].filter(Boolean).join(' · ') || types[work.kind])}</span>
+    <span class="meta">${esc([work.placement,person(work.artistId)?.name,work.date].filter(Boolean).join(' · ') || types[work.kind])}</span>
   </button>`).join('')}</div>`;
 }
 
@@ -104,6 +104,7 @@ function filterResults() {
     if (filters.artistId && w.artistId !== filters.artistId) return false;
     return !filters.q || [w.title,w.placement,w.description,w.style].join(' ').toLowerCase().includes(filters.q.trim().toLowerCase());
   });
+  matches.sort((a,b) => (b.date || '').localeCompare(a.date || ''));
   $('#results').innerHTML = `<p class="total">共 ${matches.length} 件作品</p>${cards(matches)}`;
 }
 

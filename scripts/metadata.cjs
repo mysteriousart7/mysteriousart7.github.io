@@ -16,7 +16,8 @@ function generate(staged) {
     const html = read(file);
     let updated = withMetadata(path, html);
     if (path === '/') {
-      const photos = [...visibleWorks(read('photos.html'))].map(work => coverPhoto(work));
+      const photos = [...visibleWorks(read('photos.html'))].filter(work => work.artistId === 'zhimo')
+        .map(work => coverPhoto(work));
       updated = withCovers(updated, photos);
     }
     if (html === updated) continue;

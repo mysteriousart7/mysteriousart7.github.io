@@ -1,38 +1,56 @@
 'use strict';
 
 const { renderPage } = require('./render.cjs');
+const initial = __PUBLIC_CATALOG__;
+const endpoint = __SUPABASE_URL__ + '/functions/v1/studio/gallery';
 
-// Bundled for static hosting. The local Node preview already renders its own catalog.
+// Pages already contains the full published gallery. Apply an artist filter
+// against the same snapshot immediately, even when Supabase is unreachable.
 async function refreshCatalog() {
   const path = location.pathname;
-  const main = document.querySelector('main#content');
-  if (!main || !['/photos.html', '/designs.html', '/portfolio.html', '/artist.html'].includes(path)) return;
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4500);
+  let main = document.querySelector('main#content');
+  if (!main || !['/photos.html','/designs.html','/portfolio.html','/artist.html'].includes(path)) return;
+  const params = new URLSearchParams(location.search);
+  const template = '<head></head><body>' + main.outerHTML.replace(/<nav class="wrap artist-filter"[\s\S]*?<\/nav>/, '') + '</body>';
+  let displayed = JSON.stringify(initial);
+
+  function apply(data, filter = false) {
+    if (!Array.isArray(data?.artists) || !Array.isArray(data?.works)) return;
+    const serialized = JSON.stringify(data);
+    if (!filter && serialized === displayed) return;
+    const fragment = document.createElement('template');
+    fragment.innerHTML = renderPage(path, template, data, params);
+    const next = fragment.content.querySelector('main#content');
+    const schema = 'script[type="application/ld+json"]';
+    const metadata = fragment.content.querySelector(schema);
+    if (!next || !metadata) return;
+    if (!main.isEqualNode(next)) {
+      main.replaceWith(next);
+      main = next;
+    }
+    const previous = document.head.querySelector(schema);
+    if (previous) previous.textContent = metadata.textContent;
+    displayed = serialized;
+  }
+
+  const key = 'ma-tattoo:gallery:' + __CATALOG_VERSION__;
+  let snapshot = initial;
   try {
-    const response = await fetch(__SUPABASE_URL__ + '/functions/v1/studio/public', {
-      headers: { apikey: __SUPABASE_PUBLISHABLE_KEY__ },
-      signal: controller.signal, credentials: 'omit', cache: 'no-store'
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    if (saved && Date.now() - saved.time < 300000) snapshot = saved.data;
+  } catch { /* Optional, including browsers with site storage disabled. */ }
+  apply(snapshot, !!params.get('artist'));
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch(endpoint, {
+      signal: controller.signal, credentials: 'omit', cache: 'no-store', priority: 'low'
     });
     if (!response.ok) return;
     const data = await response.json();
-    if (!Array.isArray(data?.artists) || !Array.isArray(data?.works)) return;
-
-    // Parse in a detached template. Only the public catalog and its schema change.
-    const result = document.createElement('template');
-    const html = '<head></head><body>' + main.outerHTML + '</body>';
-    result.innerHTML = renderPage(path, html, data, new URLSearchParams(location.search));
-    const next = result.content.querySelector('main#content');
-    const schema = 'script[type="application/ld+json"]';
-    const metadata = result.content.querySelector(schema);
-    if (!next || !metadata) return;
-    main.replaceWith(next);
-    const previous = document.head.querySelector(schema);
-    if (previous) previous.textContent = metadata.textContent;
-  } finally {
-    clearTimeout(timer);
-  }
+    apply(data);
+    sessionStorage.setItem(key, JSON.stringify({time:Date.now(), data}));
+  } finally { clearTimeout(timer); }
 }
-
-// On network failure, malformed data or timeout, leave the static page usable.
-window.studioCatalogReady = refreshCatalog().catch(() => {});
+refreshCatalog().catch(() => {});

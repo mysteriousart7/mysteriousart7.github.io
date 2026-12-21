@@ -53,7 +53,11 @@ async function decode(input, directory, avatar, photo) {
     validateDimensions(width, height);
     // Re-encode without EXIF or GPS. Keep the artwork's pixel dimensions.
     source.autoOrient();
-    if (avatar) source.resize({ width: 1200, height: 1200, fit: 'inside', withoutEnlargement: true });
+    if (avatar) {
+      const bytes = await source.resize({ width: 800, height: 800, fit: 'inside', withoutEnlargement: true })
+        .webp({quality: 78}).toBuffer();
+      return {files:new Map([['full.webp',bytes]]), widths:[], width, height};
+    }
     const full = meta.hasAlpha ? await source.webp({ lossless: true }).toBuffer() :
       await source.jpeg({ quality: 95, chromaSubsampling: '4:4:4' }).toBuffer();
     const files = new Map([[meta.hasAlpha ? 'full.webp' : 'full.jpg', full]]);

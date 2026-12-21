@@ -2,7 +2,7 @@ import {
   type Account, type Artist, type Work, InputError, admin, editProfile, editWork,
   passwordOf, profileView, usernameOf, workView,
 } from './model.ts';
-import { type CoverRow, coverSource, coverView, media } from './media.ts';
+import { type CoverRow, coverSource, coverView, galleryView, media } from './media.ts';
 
 const owner: Account = { artist_id: 'yuqi', role: 'admin', username: 'admin' };
 const artist: Account = { artist_id: 'zhimo', role: 'artist', username: 'zhimo' };
@@ -78,7 +78,7 @@ const published: CoverRow = {
     cover: ref + 'cover.webp', coverSmall: ref + 'cover-small.jpg' },
 };
 
-Deno.test('首页只提供启用纹身师已发布实拍的封面，不暴露存储路径或签名原图', () => {
+Deno.test('首页只提供之墨已发布实拍的封面，不暴露存储路径或签名原图', () => {
   const view = coverView(published, baseUrl);
   const base = baseUrl + '/functions/v1/studio/covers/one/';
   assert(view?.image === base + 'large?v=' + folder && 'small' in view && view.small === base + 'small?v=' + folder);
@@ -87,9 +87,61 @@ Deno.test('首页只提供启用纹身师已发布实拍的封面，不暴露存
   const image = '/images/zhimo/photos/hua-jian.jpeg';
   assert(coverView({ ...published, content: { image } }, baseUrl)?.image === image);
   for (const patch of [{ kind: 'design' }, { status: 'draft' }, { status: 'archived' }, { status: 'trash' },
-    { artist: { ...row, active: false } }, { artist_id: 'other' }]) {
+    { artist: { ...row, active: false } }, { artist_id: 'other' },
+    { artist_id: 'yuqi', artist: { id: 'yuqi', name: '与栖', active: true } }]) {
     assert(coverView({ ...published, ...patch }, baseUrl) === null);
   }
+});
+
+Deno.test('作品页与纹身师页使用固定版本链接，保留静态缩略图，清单不包含私有路径或过期签名', () => {
+  const local = { image: '/images/zhimo/photos/hua-jian.jpeg', thumb: '/assets/previews/abc-320.webp',
+    srcset: '/assets/previews/abc-320.webp 320w, /assets/previews/abc-480.webp 480w' };
+  const cloud = workView({ ...published, version: 1 }, false);
+  const { works, artists } = galleryView([
+    { id: 'zhimo', avatar: '/images/zhimo/portrait.jpg' }, { id: 'yuqi', avatar: ref + 'avatar.webp' },
+    { id: 'other', avatar: ref + 'full.jpg' },
+  ], [
+    local, { ...cloud, srcset: 'storage:bad' }, { image: 'https://example.test/?token=private' },
+    { ...cloud, thumb: 'storage:00000000-5555-4666-8777-888888888888/thumb.jpg' },
+  ], baseUrl);
+  assert(works.length === 2 && works[0].srcset === local.srcset && works[0].image === local.image && works[0].thumb === local.thumb);
+  const base = baseUrl + '/functions/v1/studio/gallery/';
+  assert(works[1].image === base + 'work/one/full?v=' + folder && works[1].thumb === base + 'work/one/thumb?v=' + folder);
+  assert(works[1].srcset === '' && artists[0].avatar === '/images/zhimo/portrait.jpg' && artists[2].avatar === '');
+  assert(artists[1].avatar === base + 'artist/yuqi/avatar?v=' + folder);
+  assert(!/storage:|token=/.test(JSON.stringify({ works, artists })));
+});
+
+Deno.test('读取原图、缩略图和 WebP 头像时检查发布状态、纹身师和版本，拒绝旧链接', async () => {
+  const downloads: string[] = [];
+  const files = media({ storage: { from: () => ({
+    download(path: string) {
+      downloads.push(path);
+      return { asStream: () => ({ data: new Blob(['image']).stream(), error: null }) };
+    },
+  }) } } as unknown as Parameters<typeof media>[0]);
+  const headers = new Headers({ 'cache-control': 'no-store' });
+  const artist = { id: 'yuqi', name: '与栖', active: true, profile: { avatar: ref + 'avatar.webp' } };
+  const item = { ...published, artist_id: artist.id, artist };
+  for (const size of ['full', 'thumb'] as const) {
+    const response = await files.streamWork(item, size, folder, headers);
+    assert(response.status === 200 && response.headers.get('content-type') === 'image/jpeg');
+    assert(await response.text() === 'image');
+    for (const bad of [undefined, { ...item, artist_id: 'uu' }, { ...item, status: 'draft' },
+      { ...item, artist: { ...artist, active: false } }, { ...item, content: { ...item.content, thumb: ref + 'full.jpg' } }]) {
+      await rejectsAsync(404, () => files.streamWork(bad, size, folder, headers));
+    }
+    await rejectsAsync(404, () => files.streamWork(item, size, null, headers));
+    await rejectsAsync(404, () => files.streamWork(item, size, folder + '/../other', headers));
+  }
+  const avatar = await files.streamAvatar(artist, folder, headers);
+  assert(avatar.headers.get('content-type') === 'image/webp' && avatar.headers.get('cache-control') === 'public, max-age=300');
+  for (const bad of [null, { ...artist, active: false }, { ...artist, profile: { avatar: ref + 'thumb.jpg' } }]) {
+    await rejectsAsync(404, () => files.streamAvatar(bad, folder, headers));
+  }
+  await rejectsAsync(404, () => files.streamAvatar(artist, 'wrong', headers));
+  await rejectsAsync(404, () => files.streamCover(item, 'small', headers));
+  assert(downloads.join(',') === folder + '/full.jpg,' + folder + '/thumb.jpg,' + folder + '/avatar.webp');
 });
 
 Deno.test('缺封面时只回退到同一作品的缩略图，不能请求原图或跨目录读取', async () => {

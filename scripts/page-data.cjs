@@ -24,11 +24,15 @@ const text = value => String(value ?? '').replaceAll('&', '&amp;').replaceAll('<
 
 const storage = 'https://dpnehieoqdnxeaqdmrqp.supabase.co/storage/v1/object/';
 const coverEndpoint = 'https://dpnehieoqdnxeaqdmrqp.supabase.co/functions/v1/studio/covers';
+const galleryEndpoint = 'https://dpnehieoqdnxeaqdmrqp.supabase.co/functions/v1/studio/gallery';
 function safeImage(path) {
   if (typeof path !== 'string' || /[\s\\,"'<>\x00-\x1f]/.test(path)) return false;
   if (/^\.?\/(?!\/).+/.test(path)) return true;
   if (path.startsWith(coverEndpoint + '/')) {
     return /^\/[\w-]+\/(?:small|large)\?v=[a-f0-9-]{36}$/.test(path.slice(coverEndpoint.length));
+  }
+  if (path.startsWith(galleryEndpoint + '/')) {
+    return /^\/(?:work\/[\w-]+\/(?:thumb|full)|artist\/[\w-]+\/avatar)\?v=[a-f0-9-]{36}$/.test(path.slice(galleryEndpoint.length));
   }
   // URL normalisation also resolves encoded path traversal.
   return path.startsWith(storage) && new URL(path).href.startsWith(storage);
@@ -96,18 +100,20 @@ function* visibleWorks(html) {
     const description = plain(card.match(/<img [^>]*\balt="([^"]*)"/)?.[1]);
     const id = attrs.match(/data-work-id="([\w-]+)"/)?.[1];
     const thumb = plain(card.match(/<img [^>]*\bsrc="([^"]+)"/)?.[1]);
-    yield { id, title, artist, artistId, placement, description, image: plain(path), thumb };
+    const date = card.match(/<time datetime="(\d{4}-\d{2}-\d{2})"/)?.[1];
+    yield { id, title, artist, artistId, placement, description, image: plain(path), thumb, date };
   }
 }
 
 function artworks(html) {
   const entries = [];
-  for (const { title, artist, artistId, placement, description, image: path } of visibleWorks(html)) {
+  for (const { title, artist, artistId, placement, description, date, image: path } of visibleWorks(html)) {
     const creator = { '@type': 'Person', name: artist };
     if (artistId) creator['@id'] = origin + '/artist.html#artist-' + artistId;
     const image = publicImage(path);
     const item = {
       '@type': 'VisualArtwork', name: title, description,
+      ...(date && { dateCreated: date }),
       ...(image && { '@id': image + '#artwork', image }),
       ...(placement && { keywords: [placement] }),
       ...(artist && { creator })

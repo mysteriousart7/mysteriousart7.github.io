@@ -7,10 +7,55 @@ const pathOf = (value: unknown) => typeof value === 'string' && value.match(stor
 const mb = 1024 * 1024;
 export type CoverRow = Omit<Work, 'version'> & { artist: Pick<Artist, 'id' | 'name' | 'active'> };
 
+function published(row: CoverRow) {
+  return row.status === 'published' && row.artist?.active && row.artist.id === row.artist_id;
+}
+
+function gallerySource(content: Fields) {
+  const full = pathOf(content.image);
+  const folder = full.match(/^([^/]+)\/full\./)?.[1];
+  const thumb = pathOf(content.thumb);
+  if (!folder || !thumb.startsWith(folder + '/thumb.')) return null;
+  return { folder, full, thumb };
+}
+
+function avatarSource(value: unknown) {
+  const path = pathOf(value);
+  const folder = path.match(/^([^/]+)\/avatar\./)?.[1];
+  return folder ? { folder, path } : null;
+}
+
+// Called only with the same public projections as /public. A Pages snapshot
+// must not pin expiring Storage signatures or embed a private object reference.
+export function galleryView(artists: Fields[], works: Fields[], baseUrl: string) {
+  const base = baseUrl + '/functions/v1/studio/gallery/';
+  const localPreview = /^\/assets\/previews\/[\w-]+\.webp$/;
+  const profiles = artists.map(artist => {
+    const source = avatarSource(artist.avatar);
+    const local = typeof artist.avatar === 'string' && /^\/images\/[\w-]+\/[\w-]+\.(?:jpe?g|webp|png)$/i.test(artist.avatar);
+    const avatar = source ? base + 'artist/' + artist.id + '/avatar?v=' + source.folder : local ? artist.avatar : '';
+    return { ...artist, avatar };
+  });
+  const entries: Fields[] = [];
+  for (const work of works) {
+    const source = gallerySource(work);
+    if (source) {
+      const path = base + 'work/' + work.id;
+      entries.push({ ...work, image: path + '/full?v=' + source.folder, thumb: path + '/thumb?v=' + source.folder, srcset: '' });
+    } else if (typeof work.image === 'string' && /^\/images\/[\w-]+\/(?:photos|designs)\/[\w-]+\.(?:jpe?g|webp|png)$/i.test(work.image)
+      && typeof work.thumb === 'string' && localPreview.test(work.thumb)) {
+      const srcset = typeof work.srcset === 'string' ? work.srcset.split(',').map(part => part.trim())
+        .filter(part => /^\/assets\/previews\/[\w-]+\.webp \d+w$/.test(part)).join(', ') : '';
+      entries.push({ ...work, srcset });
+    }
+  }
+  return { artists: profiles, works: entries };
+}
+
 // Neither the URL's version nor client-provided filenames select a storage object.
 // Only a derivative in this published work's own original upload folder is eligible.
 export function coverSource(row: CoverRow) {
-  if (row.kind !== 'photo' || row.status !== 'published' || !row.artist?.active || row.artist.id !== row.artist_id) return null;
+  if (row.kind !== 'photo' || row.artist_id !== 'zhimo' || !published(row)) return null;
   const { image, cover, coverSmall, thumb } = row.content;
   if (typeof image === 'string' && /^\/images\/[\w-]+\/photos\/[\w-]+\.(?:jpe?g|webp|png)$/i.test(image)) {
     return { local: image };
@@ -131,17 +176,33 @@ export function media(client: SupabaseClient) {
     await remove(content.image, content.thumb, content.coverSmall, content.cover);
   }
 
-  async function streamCover(row: CoverRow | undefined, size: 'small' | 'large', headers: Headers) {
-    const source = row && coverSource(row);
-    const path = source?.[size];
-    check(path, 404, '未找到封面。');
+  async function stream(path: string, headers: Headers) {
     const { data, error } = await bucket.download(path).asStream();
-    check(data && !error, 404, '未找到封面。');
+    check(data && !error, 404, '未找到图片。');
     const responseHeaders = new Headers(headers);
     responseHeaders.set('content-type', path.endsWith('.webp') ? 'image/webp' : 'image/jpeg');
     responseHeaders.set('cache-control', 'public, max-age=300');
     responseHeaders.set('x-content-type-options', 'nosniff');
     return new Response(data, { headers: responseHeaders });
+  }
+
+  async function streamCover(row: CoverRow | undefined, size: 'small' | 'large', headers: Headers) {
+    const source = row && coverSource(row);
+    const path = source?.[size];
+    check(path, 404, '未找到封面。');
+    return stream(path, headers);
+  }
+
+  async function streamWork(row: CoverRow | undefined, size: 'full' | 'thumb', version: string | null, headers: Headers) {
+    const source = row && published(row) && gallerySource(row.content);
+    check(source && source.folder === version, 404, '未找到作品。');
+    return stream(source[size], headers);
+  }
+
+  async function streamAvatar(row: Pick<Artist, 'active' | 'profile'> | null, version: string | null, headers: Headers) {
+    const source = row?.active && avatarSource(row.profile.avatar);
+    check(source && source.folder === version, 404, '未找到头像。');
+    return stream(source.path, headers);
   }
 
   async function sign(rows: Fields[]) {
@@ -154,5 +215,5 @@ export function media(client: SupabaseClient) {
     const urls = new Map(data.map(item => [item.path, item.signedUrl]));
     for (const { row, key, path } of refs) row[key] = urls.get(path) || '';
   }
-  return { avatar, work, sign, remove, removeWork, streamCover };
+  return { avatar, work, sign, remove, removeWork, streamCover, streamWork, streamAvatar };
 }

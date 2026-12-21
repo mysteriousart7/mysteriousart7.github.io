@@ -31,10 +31,10 @@ test('首页公开登录入口，静态和动态页面的封面都取自实拍',
   }
 });
 
-test('停用、草稿、设计稿不出现在封面清单或备用图', () => {
+test('首页只选之墨的已发布实拍，其他纹身师、停用、草稿、设计稿不出现在清单或备用图', () => {
   const { artists, works } = seed();
   const first = works[0];
-  const published = { ...first, title: '梅</script><img>', artistId: 'yuqi', image: '/media/1/photo.jpg',
+  const published = { ...first, title: '梅</script><img>', artistId: 'zhimo', image: '/media/1/photo.jpg',
     cover: '/media/1/cover.webp', coverSmall: '/media/1/cover-small.webp' };
   artists.find(a => a.id === first.artistId).active = false;
   const hidden = [...works,
@@ -44,11 +44,12 @@ test('停用、草稿、设计稿不出现在封面清单或备用图', () => {
   assert.deepEqual(pool(empty), []);
   assert.doesNotMatch(empty, /<noscript>|草稿|草图|墨鹿流金|\/images\/zhimo/);
   assert.ok(empty.includes('class="hero-caption" hidden'));
-  const html = render('/', { artists, works: [...hidden, published] });
-  assert.deepEqual(pool(html), [{ id: published.id, title: published.title, artist: '与栖', description: published.description,
+  artists.find(a => a.id === first.artistId).active = true;
+  const html = render('/', { artists, works: [...hidden.slice(-2), published, {...published, artistId:'yuqi', id:'other'}] });
+  assert.deepEqual(pool(html), [{ id: published.id, title: published.title, artist: '之墨', description: published.description,
     image: published.cover, small: published.coverSmall }]);
   assert.ok(!html.includes(published.title));
-  assert.match(html, /与栖的纹身实拍《梅&lt;\/script&gt;&lt;img&gt;》/);
+  assert.match(html, /之墨的纹身实拍《梅&lt;\/script&gt;&lt;img&gt;》/);
 });
 
 // Run the actual browser script with only the DOM facilities used on the home page.
@@ -131,11 +132,11 @@ test('云端慢响应切回本地，撤回封面后清空，接口不可用时�
   assert.deepEqual(view.requests, [cloud.image, local.image]);
 });
 
-test('新实拍下次访问即可随机展示，清单拒绝签名原图和外部地址', async () => {
+test('之墨的新实拍下次访问即可随机展示，清单拒绝签名原图和外部地址', async () => {
   const local = pool(source('index.html'))[0];
   const base = 'https://test.example/covers/xyz/';
   const version = '?v=11111111-1234-1234-1234-111111111111';
-  const cloud = {...local, artist:'与栖', id:'xyz', image:base+'large'+version, small:base+'small'+version};
+  const cloud = {...local, artist:'之墨', id:'xyz', image:base+'large'+version, small:base+'small'+version};
   const rows = [cloud, {...local, image:'/images/zhimo/photos/test.jpeg'}];
   const cache = new Map();
   const storage = { getItem:key => cache.get(key) ?? null, setItem:(key, value) => cache.set(key,value) };

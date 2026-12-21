@@ -62,7 +62,8 @@ test('问答与作品数据取自访客实际看到的内容', () => {
     assert.equal(list.numberOfItems, html.match(/<a class="piece"/g).length);
     for (const { item } of list.itemListElement) {
       assert.ok(item.name && item.description && item.creator.name);
-      assert.ok(html.includes('纹身师 · ' + item.creator.name));
+      assert.ok(html.includes('<span class="work-artist">' + item.creator.name + '</span>'));
+      assert.ok(item.dateCreated && html.includes('datetime="' + item.dateCreated + '"'));
       assert.ok(item.image.startsWith('https://ma-tattoo.com/images/'));
       assert.equal(item.keywords.length, 1);
       assert.ok(html.includes('<small>' + item.keywords[0] + '</small>'));

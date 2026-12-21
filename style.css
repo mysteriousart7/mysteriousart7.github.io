@@ -36,20 +36,20 @@ button:focus-visible,a:focus-visible { outline: 2px solid #e6c27f; outline-offse
 .masthead { position: fixed; inset: 0 0 auto; z-index: 10; background: linear-gradient(180deg, #090806b8, #0908064a); transition: background-color .35s ease }
 .masthead::after { content: ""; height: 1px; background: linear-gradient(90deg, transparent, var(--line) 8%, var(--line) 92%, transparent); position: absolute; bottom: 0; width: 100% }
 .masthead.scrolled,.masthead.expanded { background-color: #100f0df5; backdrop-filter: blur(14px) }
-.topbar { height: var(--header); display: flex; align-items: center; justify-content: space-between }
+.topbar { height: var(--header); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center }
 .brand,.brand-words,.navigation,.navigation a { display: flex; align-items: center }
 .brand { gap: clamp(10px, .87vw, 16px); width: fit-content; flex-shrink: 0 }
 .brand img { width: clamp(66px, 5.85vw, 97px); height: auto }
 .brand-words { flex-direction: column; line-height: 1; align-items: stretch; gap: .34em; font-weight: 600; font-size: clamp(1.38rem, 1.81vw, 1.91rem); letter-spacing: .19em; white-space: nowrap }
 .brand-words small { font: 400 .414em/1 var(--latin); letter-spacing: .186em; color: var(--gold) }
-.navigation { height: 100%; gap: clamp(32px, 4.3vw, 85px) }
+.navigation { height: 100%; gap: clamp(32px, 4.3vw, 85px); white-space: nowrap }
 .navigation a { height: 100%; position: relative; font-size: clamp(1rem, 1.14vw, 1.25rem); color: #e6dece; letter-spacing: .17em; margin-right: -.17em; transition: color .25s }
 .navigation a::after { content: ""; position: absolute; left: calc(50% - 3px - .085em); bottom: 17%; height: 6px; width: 6px; background: var(--gold); opacity: 0; transform: rotate(45deg) scale(0); transition: transform .25s, opacity .25s }
 .navigation a[aria-current],.navigation a:hover { color: var(--gold) }
 .navigation a[aria-current]::after { opacity: 1; transform: rotate(45deg) }
 
 .menu-button { display: none }
-.artist-login { display: inline-flex; align-items: center; gap: .55em; min-height: 44px; color: var(--gold); font-size: .92rem; letter-spacing: .1em; white-space: nowrap; transition: color .25s }
+.artist-login { display: inline-flex; justify-self: end; align-items: center; gap: .55em; min-height: 44px; color: var(--gold); font-size: .92rem; letter-spacing: .1em; white-space: nowrap; transition: color .25s }
 .artist-login .icon { width: 1.18em; height: 1.18em }
 .artist-login:hover,.artist-login:focus-visible { color: var(--ivory) }
 
@@ -122,19 +122,22 @@ button:focus-visible,a:focus-visible { outline: 2px solid #e6c27f; outline-offse
 .eyebrow::before { content: ""; width: 33px; height: 1px; background: currentColor; opacity: .78 }
 .inner-page h1, .section-head h2 { font-size: clamp(2.2rem, 3.15vw, 3.6rem); line-height: 1.25; letter-spacing: .14em; font-weight: 500 }
 .gallery { --gap: clamp(18px,1.85vw,36px); display: flex; flex-wrap: wrap; gap: clamp(36px,3.8vw,76px) var(--gap) }
-.piece { display: block; min-width: 0; text-align: left; flex: var(--ratio) 1 0% }
+.piece { display: block; min-width: 0; text-align: left; flex: var(--ratio) 1 0%; container-type: inline-size }
 .thumb { position: relative; display: block; width: 100%; aspect-ratio: var(--ratio); overflow: hidden; background: #211d18 }
 .thumb img { width: 100%; height: 100%; object-fit: contain; transition: transform .75s cubic-bezier(.19,.62,.29,1);  }
 .thumb::after { position: absolute; inset: 0; content: ""; pointer-events: none; box-shadow: inset 0 0 0 1px #dad3c619 }
 .piece:hover img,.piece:focus-visible img { transform: scale(1.025) }
-.work-copy { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding-top: 21px }
+.thumb .icon { position: absolute; right: 12px; bottom: 12px; width: 30px; height: 30px; padding: 5px; background: #100f0dab; opacity: 0; transition: opacity .25s }
+.piece:hover .icon,.piece:focus-visible .icon { opacity: 1 }
+.work-copy { display: block; padding-top: 18px; overflow-wrap: anywhere }
+.work-heading,.work-details { display: flex; align-items: baseline; justify-content: space-between; gap: 0 8px }
 .work-copy strong { font-size: clamp(1.15rem, 1.44vw, 1.65rem); letter-spacing: .14em; font-weight: 500; transition: color .25s }
-.work-copy small { display: block; font-size: .88rem; color: var(--muted); letter-spacing: .11em; padding-top: 8px }
-.work-copy > span { min-width: 0; overflow-wrap: anywhere }
-.work-artist,.viewer-artist { display: block; color: var(--gold); font-size: .88rem; letter-spacing: .1em; margin-top: 3px }
+.work-artist,.viewer-artist { color: var(--gold); font-size: .88rem; letter-spacing: .1em }
+.work-artist { flex: none; max-width: 42%; text-align: right }
+.work-details { margin-top: 5px; color: var(--muted); flex-wrap: wrap; font-size: .88rem }
+.work-details small { font-size: inherit; letter-spacing: .1em }
+.work-details time { font-family: var(--latin); font-variant-numeric: tabular-nums; letter-spacing: .05em; margin-left: auto; white-space: nowrap }
 .viewer-artist { margin: 0 0 6px; overflow-wrap: anywhere }
-.work-copy .icon { color: #b29d7c; width: 19px; height: 19px; margin-right: 2px; transition: transform .3s }
-.piece:hover .icon { transform: scale(1.14) }
 .piece:hover strong { color: var(--gold) }
 
 .works + .works { padding-top: 0 }
@@ -215,7 +218,6 @@ dialog[open] { animation: rise .24s ease-out }
   .prose { line-height: 1.85 }
   .artist-list { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 42px 5vw }
   .faq-layout { gap: 7% }
-  .gallery-row .work-copy .icon { display: none }
 }
 @media (max-width: 900px) {
   :root { --header: 74px }
@@ -225,7 +227,7 @@ dialog[open] { animation: rise .24s ease-out }
   .menu-button[aria-expanded=true] span:last-child { transform: translateY(-4px) rotate(-45deg) }
   .topbar { display: flex; justify-content: space-between }
   .artist-login { margin-left: auto; margin-right: clamp(16px,4vw,36px); font-size: .87rem }
-  .menu-button { order: 1 }
+  .menu-button { order: 1; flex-shrink: 0 }
   .navigation { height: auto; max-height: calc(100dvh - var(--header)); overflow-y: auto; padding: 12px var(--gutter) 18px; position: absolute; top: 100%; left: 0; right: 0; background: #100f0dfc; border-bottom: 1px solid var(--line); display: none; box-shadow: 0 20px 34px #0005 }
   .masthead.expanded .navigation { display: block }
   .navigation a { height: 55px; border-bottom: 1px solid #cfa96c21; margin: 0 }
@@ -292,8 +294,7 @@ dialog[open] { animation: rise .24s ease-out }
   .gallery { gap: 28px 4vw }
   .work-copy { padding-top: 12px }
   .work-copy strong,.gallery-row .work-copy strong { font-size: 1.05rem; letter-spacing: .08em }
-  .work-copy small { font-size: .81rem; padding-top: 5px }
-  .work-copy .icon,.gallery-row .work-copy .icon { display: block; width: 16px; height: 16px }
+  .work-details { font-size: .81rem; margin-top: 3px }
   .work-artist { font-size: .81rem; letter-spacing: .06em }
   .artist-list { grid-template-columns: 1fr; gap: 30px }
   .artist-card:only-child { display: block }
@@ -324,11 +325,16 @@ dialog[open] { animation: rise .24s ease-out }
 @media (max-width: 370px) {
   .artist-login { margin-right: 10px; font-size: .81rem; letter-spacing: .05em }
   .artist-login .icon { display: none }
-  .work-copy .icon,.gallery-row .work-copy .icon { display: none }
   .hero-copy { column-gap: 3vw }
   .hero-kicker { margin-bottom: 8px }
   .slogan { letter-spacing: 0 }
   .discover { margin-top: 12px }
+}
+@container (max-width: 146px) {
+  .work-copy strong,.gallery-row .work-copy strong { font-size: .96rem; letter-spacing: .04em }
+  .work-heading,.work-details { column-gap: 4px }
+  .work-artist,.work-details { font-size: .78rem; letter-spacing: .04em }
+  .work-details time { letter-spacing: .02em }
 }
 @media (max-height: 560px) and (orientation: landscape) {
   :root { --header: 60px }

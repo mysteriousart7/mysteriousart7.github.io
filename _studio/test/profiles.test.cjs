@@ -44,7 +44,7 @@ test('旧工作台更新素材路径，保留编辑、停用和自行上传的�
   };
   writeFileSync(join(dir, 'studio.json'), JSON.stringify(previous));
   const store = openStore(dir, seed);
-  assert.equal(store.data.version, 3);
+  assert.equal(store.data.version, 4);
   assert.deepEqual(store.data.artists.map(a => a.id), ['zhimo', 'existing-uu', 'muheng', 'yuqi']);
   assert.deepEqual(store.data.artists[0], { ...previous.artists[0], username:'zhimo', avatar: seed().artists[0].avatar });
   assert.deepEqual(store.data.artists[1], { ...previous.artists[1], username:'' });
@@ -177,4 +177,26 @@ test('已有与栖账号须凭原密码升级，不能用初始化命令改密',
   await initializeAdmin(store, originalPassword);
   assert.deepEqual(store.data.passwords.yuqi, record);
   assert.equal(store.data.artists.find(a => a.id === 'yuqi').role, 'admin');
+});
+
+test('本机目录仅首次补旧空白档案和原始作品日期，保留编辑过的简介、图片与日期', t => {
+  const dir = directory(t);
+  const current = seed();
+  current.artists.forEach(a => { a.bio = a.name + '的介绍'; });
+  current.works.forEach(w=> { w.date = '2026-12-16'; });
+  const old = structuredClone(current);
+  old.artists[1].bio = '自编简介';
+  old.artists[2].bio = '';
+  old.works[0].date = '2024-01-01';
+  old.works[1].date = '';
+  writeFileSync(join(dir,'studio.json'), JSON.stringify({...old, version:3, passwords:{}}));
+  const store = openStore(dir, () => current);
+  assert.equal(store.data.artists[1].bio,'自编简介');
+  assert.equal(store.data.artists[2].bio,'目恒的介绍');
+  assert.equal(store.data.works[0].date,'2024-01-01');
+  assert.equal(store.data.works[1].date,'2026-12-16');
+  store.update(data=>{ data.artists[2].bio = ''; data.works[1].date = ''; });
+  const reopened = openStore(dir, () => current);
+  assert.equal(reopened.data.artists[2].bio,'');
+  assert.equal(reopened.data.works[1].date,'');
 });

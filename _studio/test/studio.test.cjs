@@ -116,13 +116,14 @@ test('四位纹身师均可访问，作品的公开署名、作者链接和归�
     const profile = await visit('/artist.html?artist=' + id);
     assert.ok(profile.includes('<h2>' + name + '</h2>'));
     assert.equal(profile.match(/class="artist-card"/g).length, 1);
-    assert.equal(profile.includes('个人简介待补充'), id !== 'zhimo');
+    assert.ok(!profile.includes('个人简介待补充'));
   }
   for (const [path, count] of [['photos', 4], ['designs', 10], ['portfolio', 14]]) {
     const html = await visit('/' + path + '.html?artist=zhimo');
     const links = [...html.matchAll(/<a class="piece" href="(\/images\/zhimo\/(?:photos|designs)\/[^"]+)"/g)];
     assert.equal(links.length, count);
-    assert.equal(html.match(/<span class="work-artist">纹身师 · 之墨<\/span>/g).length, count);
+    assert.equal(html.match(/<span class="work-artist">之墨<\/span>/g).length, count);
+    assert.equal(html.match(/<time datetime="/g).length, count);
     assert.equal(html.match(/"@id":"https:\/\/ma-tattoo\.com\/artist\.html#artist-zhimo"/g).length, count);
     if (path === 'portfolio') for (const [, image] of links) assert.ok(Buffer.isBuffer(await visit(image)));
   }
@@ -197,13 +198,13 @@ test('草稿与原图隔离、发布校验、访客预览、下架、回收、�
   for (const page of ['/photos.html', '/portfolio.html', '/portfolio.html?artist=' + profile.id]) {
     const html = await guest(page);
     assert.ok(html.includes(fields.title) && html.includes('墨线穿过&lt;枝叶&gt;。'));
-    assert.match(html, /<span class="work-artist">纹身师 · 山岚<\/span>/);
+    assert.match(html, /<span class="work-artist">山岚<\/span>/);
   }
   assert.ok(!(await guest('/designs.html')).includes(fields.title));
   assert.ok(!(await guest('/portfolio.html?artist=' + user.id)).includes(fields.title));
   assert.ok(Buffer.isBuffer(await guest(work.image)));
   for (const url of [work.cover, work.coverSmall]) {
-    assert.ok((await guest('/')).includes(url));
+    assert.ok(!(await guest('/')).includes(url));
     assert.ok(Buffer.isBuffer(await guest(url)));
   }
   await artist(path, 'PATCH', { status: 'archived' });

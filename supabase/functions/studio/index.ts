@@ -3,7 +3,7 @@ import {
   type Account, type Artist, type Fields, type Work, InputError, admin, authorize, check,
   editProfile, editWork, passwordOf, profileView, text, usernameOf, workView,
 } from './model.ts';
-import { type CoverRow, coverView, media } from './media.ts';
+import { type CoverRow, coverView, galleryView, media } from './media.ts';
 
 const url = Deno.env.get('SUPABASE_URL')!;
 const options = { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } };
@@ -80,7 +80,7 @@ async function changePassword(input: Fields, uid: string, account: Account, arti
   return await sessionView(artist, account, data.session);
 }
 
-async function catalog(actor?: Account) {
+async function catalog(actor?: Account, stableLinks = false) {
   let profiles = db.from('studio_artists').select('*');
   let worksQuery = db.from('studio_works').select('*').order('sort_order').order('id');
   let identities = db.from('studio_accounts').select(accountColumns);
@@ -99,6 +99,7 @@ async function catalog(actor?: Account) {
   const artists = rows.map(row => profileView(row, actor ? accounts.find(x => x.artist_id === row.id) ?? null : undefined));
   const entries: Work[] = read(w) ?? [];
   const works = entries.filter(row => ids.has(row.artist_id)).map(row => workView(row, !!actor));
+  if (!actor && stableLinks) return galleryView(artists, works, url);
   await files.sign([...artists, ...works]);
   if (!actor) return { artists, works };
   const user = artists.find(a => a.id === actor.artist_id);
@@ -107,11 +108,14 @@ async function catalog(actor?: Account) {
 }
 
 // Query both visibility conditions together, even for direct, cold image requests.
-// The homepage never needs accounts, profile details or signed original URLs.
-async function coverRows(id?: string): Promise<CoverRow[]> {
-  const query = db.from('studio_works')
+function publishedWorks() {
+  return db.from('studio_works')
     .select('id,artist_id,kind,status,content,artist:studio_artists!inner(id,name,active)')
-    .eq('kind', 'photo').eq('status', 'published').eq('artist.active', true);
+    .eq('status', 'published').eq('artist.active', true);
+}
+
+async function coverRows(id?: string): Promise<CoverRow[]> {
+  const query = publishedWorks().eq('kind', 'photo').eq('artist_id', 'zhimo');
   const rows = id ? query.eq('id', id) : query.order('sort_order').order('id');
   return read(await rows.returns<CoverRow[]>()) ?? [];
 }
@@ -215,10 +219,23 @@ async function saveWork(req: Request, actor: Account, id?: string) {
 }
 
 async function route(req: Request, headers: Headers) {
-  const path = new URL(req.url).pathname.replace(/^\/(?:functions\/v1\/)?studio(?=\/|$)/, '');
+  const requestUrl = new URL(req.url);
+  const path = requestUrl.pathname.replace(/^\/(?:functions\/v1\/)?studio(?=\/|$)/, '');
   const action = req.method + ' ' + path;
   check(Number(req.headers.get('content-length') ?? 0) <= 23 * 1024 * 1024, 413, '上传文件过大。');
   if (action === 'GET /public') return await catalog();
+  if (action === 'GET /gallery') return await catalog(undefined, true);
+  const picture = action.match(/^GET \/gallery\/work\/([\w-]{1,64})\/(full|thumb)$/);
+  if (picture) {
+    const [row] = read(await publishedWorks().eq('id', picture[1]).returns<CoverRow[]>()) ?? [];
+    return await files.streamWork(row, picture[2] === 'full' ? 'full' : 'thumb', requestUrl.searchParams.get('v'), headers);
+  }
+  const portrait = action.match(/^GET \/gallery\/artist\/([\w-]{1,64})\/avatar$/);
+  if (portrait) {
+    const row = read(await db.from('studio_artists').select('active,profile')
+      .eq('id', portrait[1]).eq('active', true).maybeSingle());
+    return await files.streamAvatar(row, requestUrl.searchParams.get('v'), headers);
+  }
   if (action === 'GET /covers') {
     return { photos: (await coverRows()).map(row => coverView(row, url)).filter(Boolean) };
   }

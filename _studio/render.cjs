@@ -3,29 +3,40 @@
 const { withMetadata, withCovers, coverPhoto, safeImage, text } = require('../scripts/page-data.cjs');
 const imagePath = path => safeImage(path) ? text(path) : '';
 
+const workDate = work => typeof work.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(work.date) ? work.date : '';
+
 function card(work, index, author) {
   const { width, height } = work;
   const ratio = Math.min(1.7, Math.max(.38, width / height)).toFixed(3);
   const title = text(work.title);
   const caption = text(work.placement);
   const name = text(author);
+  const date = workDate(work);
+  const stamp = date ? `<time datetime="${date}">${date.replaceAll('-', '.')}</time>` : '';
+  const label = [`查看《${title}》原图`, '纹身师' + name, caption, date].filter(Boolean).join('，');
   const srcset = (work.srcset || '').split(',').map(part => {
     const [url, size] = part.trim().split(/\s+/);
     return imagePath(url) && /^\d+w$/.test(size) ? imagePath(url) + ' ' + size : '';
   }).filter(Boolean).join(', ');
-  const lazy = index >= 2;
-  return `<a class="piece" href="${imagePath(work.image)}" data-artist-id="${text(work.artistId)}" aria-label="查看《${title}》原图，纹身师${name}" style="--ratio:${ratio}">
+  const lazy = index >= 2 && !(work.kind === 'photo' && index < 6 && work.thumb?.startsWith('https://'));
+  return `<a class="piece" href="${imagePath(work.image)}" data-work-id="${text(work.id)}" data-artist-id="${text(work.artistId)}" aria-label="${label}" style="--ratio:${ratio}">
     <span class="thumb"><img src="${imagePath(work.thumb) || imagePath(work.image)}" srcset="${srcset}"
       sizes="${lazy ? 'auto, ' : ''}(max-width: 900px) 43vw, min(21vw, 400px)"
       width="${Number(width)}" height="${Number(height)}" loading="${lazy ? 'lazy' : 'eager'}"
-      decoding="async" alt="${text(work.description)}"></span>
-    <span class="work-copy"><span><strong>${title}</strong><small>${caption}</small><span class="work-artist">纹身师 · ${name}</span></span>
+      decoding="async" alt="${text(work.description)}">
       <svg class="icon" aria-hidden="true"><use href="#icon-view"/></svg></span>
+    <span class="work-copy">
+      <span class="work-heading"><strong>${title}</strong><span class="work-artist">${name}</span></span>
+      <span class="work-details"><small>${caption}</small>${stamp}</span>
+    </span>
   </a>`;
 }
 
 function gallery(group, works, authors) {
-  const list = works.filter(w => w.kind + 's' === group);
+  // ISO calendar dates sort without timezone conversion. Keep the existing
+  // catalog order for works from the same day and put undated works last.
+  const list = works.filter(w => w.kind + 's' === group)
+    .sort((a, b) => workDate(b).localeCompare(workDate(a)));
   const columns = group === 'photos' ? 4 : 5;
   let rows = '';
   for (let i = 0; i < list.length; i += columns) {
@@ -46,7 +57,7 @@ function profile(artist, hasWork) {
     artist.xiaohongshu && '小红书 ' + artist.xiaohongshu].filter(Boolean).map(text).join(' · ');
   const paragraphs = (artist.bio || '').split(/\n+/).filter(Boolean).map(p => '<p>' + text(p) + '</p>').join('');
   const image = portrait
-    ? `<div class="artist-visual"><img src="${portrait}" alt="${name}的肖像" width="600" height="600"></div>`
+    ? `<div class="artist-visual"><img src="${portrait}" alt="${name}的肖像" width="600" height="600" decoding="async"></div>`
     : `<div class="artist-visual monogram" aria-hidden="true"><span>${text(initials)}</span></div>`;
   const link = hasWork
     ? `<a class="artist-works" href="/portfolio.html?artist=${encodeURIComponent(artist.id)}" aria-label="查看${name}的作品">查看作品<span aria-hidden="true">→</span></a>` : '';
@@ -65,7 +76,8 @@ function profile(artist, hasWork) {
 }
 
 function home(html, works, artists) {
-  const photos = works.filter(w => w.kind === 'photo').map(work => coverPhoto(work, artists.get(work.artistId).name));
+  const photos = works.filter(w => w.kind === 'photo' && w.artistId === 'zhimo')
+    .map(work => coverPhoto(work, artists.get(work.artistId).name));
   return withCovers(html, photos);
 }
 

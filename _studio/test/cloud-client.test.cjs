@@ -90,8 +90,8 @@ test('云端上传重编码原图、缩略图与头像，只改作品文字时�
     assert.equal(form.get(field).name, field + '.webp');
   }
   await call('artists/yuqi/avatar', 'POST', input);
-  assert.equal(calls[1].body.type, 'image/jpeg');
-  assert.deepEqual(dimensions, [[1600,2400],[427,640],[900,1350],[1600,2400],[667,1000]]);
+  assert.equal(calls[1].body.type, 'image/webp');
+  assert.deepEqual(dimensions, [[1600,2400],[427,640],[900,1350],[1600,2400],[533,800]]);
   data.delete('file');
   await call('works/1', 'PATCH', data);
   assert.deepEqual(JSON.parse(calls[2].body), {title:'花间'});
