@@ -1,6 +1,7 @@
 'use strict';
 
 const { withMetadata, withCovers, coverPhoto, safeImage, text } = require('../scripts/page-data.cjs');
+const { formatRate } = require('../scripts/rates.cjs');
 const imagePath = path => safeImage(path) ? text(path) : '';
 
 const workDate = work => typeof work.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(work.date) ? work.date : '';
@@ -50,6 +51,7 @@ function gallery(group, works, authors) {
 
 function profile(artist, hasWork) {
   const name = text(artist.name);
+  const rate = formatRate(artist.id);
   const portrait = imagePath(artist.avatar);
   const initials = /^[a-z]+$/i.test(artist.name) ? artist.name.slice(0, 2) : [...artist.name].at(-1);
   const details = [artist.englishName, artist.city, artist.specialty].filter(Boolean).map(text).join(' · ');
@@ -65,6 +67,7 @@ function profile(artist, hasWork) {
     ${image}
     <div class="artist-text">
       <div class="artist-name"><h2>${name}</h2>${link}</div>
+      ${rate ? '<div class="artist-rate" data-rate="' + text(artist.id) + '">' + text(rate) + '</div>' : ''}
       <div class="prose">
         ${details ? '<p>' + details + '</p>' : ''}
         ${paragraphs || (!details ? '<p class="profile-placeholder">个人简介待补充</p>' : '')}
@@ -96,7 +99,7 @@ function renderPage(pathname, html, { artists, works }, searchParams = new URLSe
     const authors = new Set(published.map(w => w.artistId));
     const content = selected.map(a => profile(a, authors.has(a.id))).join('') || '<p class="prose">暂无公开的纹身师资料</p>';
     const all = filter ? '<a class="all-works" href="/artist.html">全部纹身师</a>' : '';
-    html = html.replace(/<div class="artist-list">[\s\S]*?<\/div>(?=\s*<\/section>)/,
+    html = html.replace(/<div class="artist-list">[\s\S]*?<\/div>(?=\s*(?:<aside class="artist-pricing">|<\/section>))/,
       () => `<div class="artist-list">${content}</div>`)
       .replace('</h1>', () => '</h1>' + all);
   } else if (path !== '/faq.html') {

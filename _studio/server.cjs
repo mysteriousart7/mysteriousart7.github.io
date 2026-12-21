@@ -17,7 +17,7 @@ const mime = {
   '.xml': 'application/xml; charset=utf-8', '.txt': 'text/plain; charset=utf-8'
 };
 const staticPaths = new Set(['/style.css', '/script.js', '/cover.js', '/assets/favicon.png', '/assets/fan.png',
-  '/assets/wordmark.png', '/assets/leaf.svg', '/assets/brand/front.jpg', '/robots.txt', '/sitemap.xml']);
+  '/assets/wordmark.png', '/assets/leaf.svg', '/assets/brand/front.jpg', '/assets/brand/wechat.jpg', '/robots.txt', '/sitemap.xml']);
 
 async function readBytes(req, limit) {
   const sizeError = '请求内容过大，单张图片不能超过 20 MB。';

@@ -50,7 +50,7 @@ for (const file of images) {
   copy(file.slice(1));
 }
 for (const file of ['CNAME','robots.txt','sitemap.xml','style.css','script.js','assets/brand/front.jpg',
-  'assets/favicon.png','assets/fan.png','assets/leaf.svg','assets/wordmark.png']) copy(file);
+  'assets/favicon.png','assets/fan.png','assets/leaf.svg','assets/wordmark.png','assets/brand/wechat.jpg']) copy(file);
 copy('_studio/ui/style.css', 'admin/style.css');
 
 const options = {

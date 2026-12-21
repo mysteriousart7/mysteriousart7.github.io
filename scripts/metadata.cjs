@@ -4,7 +4,18 @@ const { execFileSync } = require('node:child_process');
 const { readFileSync, writeFileSync } = require('node:fs');
 const { join } = require('node:path');
 
-const { pages, withMetadata, withCovers, coverPhoto, visibleWorks } = require('./page-data.cjs');
+const { pages, withMetadata, withCovers, coverPhoto, visibleWorks, text } = require('./page-data.cjs');
+const { formatRate, largeWorkNote } = require('./rates.cjs');
+
+function withRates(html) {
+  return html
+    .replace(/(data-rate="([\w-]+)">)[^<]*/g, (_, tag, id) => {
+      const label = formatRate(id);
+      if (!label) throw Error('未设置纹身师的收费标准 ' + id);
+      return tag + text(label);
+    })
+    .replace(/(class="large-work-note">)[^<]*/g, (_, tag) => tag + text(largeWorkNote));
+}
 
 function generate(staged) {
   const root = join(__dirname, '..');
@@ -14,7 +25,8 @@ function generate(staged) {
   for (const path of Object.keys(pages)) {
     const file = path === '/' ? 'index.html' : path.slice(1);
     const html = read(file);
-    let updated = withMetadata(path, html);
+    const body = ['/artist.html','/faq.html'].includes(path) ? withRates(html) : html;
+    let updated = withMetadata(path, body);
     if (path === '/') {
       const photos = [...visibleWorks(read('photos.html'))].filter(work => work.artistId === 'zhimo')
         .map(work => coverPhoto(work));

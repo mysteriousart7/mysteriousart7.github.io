@@ -6,12 +6,12 @@ const studio = { '@id': origin + '/#studio' };
 const site = { '@id': origin + '/#website' };
 const pages = {
   '/': ['玄古道印｜新中式纹身工作室 · 西安与洛杉矶',
-    '玄古道印，西安与洛杉矶的新中式纹身工作室。浏览纹身实拍和设计稿，认识纹身师。在小红书搜索「玄古道印」私信咨询。'],
+    '玄古道印，西安与洛杉矶的新中式纹身工作室。浏览纹身实拍与设计稿，了解纹身师和收费标准。可通过微信 xuangudaoyin、邮箱或小红书联系工作室。'],
   '/photos.html': ['纹身实拍｜玄古道印', '浏览玄古道印的纹身实拍，查看每件作品的纹身师、图案与部位，放大原图欣赏细节。'],
   '/designs.html': ['设计稿｜玄古道印', '浏览玄古道印的纹身设计稿，了解纹身师如何安排图案、色彩与留白。'],
   '/portfolio.html': ['全部作品｜玄古道印', '浏览玄古道印的纹身实拍与设计稿，了解每件作品的纹身师和纹身部位。'],
-  '/artist.html': ['纹身师｜玄古道印', '认识玄古道印的纹身师团队，了解个人风格与公开作品。'],
-  '/faq.html': ['常见问题｜玄古道印', '纹身预约需要准备什么？了解如何描述图案、颜色与部位，测量尺寸，以及如何与我们确认费用和到店时间。']
+  '/artist.html': ['纹身师｜玄古道印', '认识玄古道印的纹身师团队，了解每位纹身师的创作风格、公开作品与每小时收费标准。'],
+  '/faq.html': ['常见问题｜玄古道印', '纹身预约需要准备什么？查看四位纹身师的每小时收费标准，了解如何测量尺寸、沟通大面积作品的费用和预约时间。']
 };
 
 // Read only visible content from the site's own templates, including filtered pages.
@@ -87,7 +87,7 @@ function questions(html) {
   return [...html.matchAll(/<article>\s*<h2>(.*?)<\/h2>([\s\S]*?)<\/article>/g)]
     .map(([, question, answer]) => ({
       '@type': 'Question', name: plain(question),
-      acceptedAnswer: { '@type': 'Answer', text: plain(answer) }
+      acceptedAnswer: { '@type': 'Answer', text: plain(answer.replace(/<a class="about-link"[\s\S]*?<\/a>/g, '')) }
     }));
 }
 
@@ -147,7 +147,8 @@ function withMetadata(pathname, html) {
     '@context': 'https://schema.org',
     '@graph': [
       { ...studio, '@type': 'Organization', name: '玄古道印', alternateName: 'Mysterious Art',
-        url: origin + '/', logo: cover, description: '玄古道印是一间位于西安与洛杉矶的新中式纹身工作室。',
+        url: origin + '/', logo: cover, email: 'mysteriousart7@gmail.com',
+        description: '玄古道印是一间位于西安与洛杉矶的新中式纹身工作室。',
         areaServed: [{ '@type': 'City', name: '西安', alternateName: 'Xi’an' },
           { '@type': 'City', name: '洛杉矶', alternateName: 'Los Angeles' }] },
       { ...site, '@type': 'WebSite', name: '玄古道印', url: origin + '/', publisher: studio, inLanguage: 'zh-CN' },

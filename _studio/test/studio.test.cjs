@@ -98,7 +98,12 @@ test('访客可从工作室介绍查看预约须知和设计稿', async t => {
   assert.match(faq, /src="\.\/assets\/brand\/front\.jpg"/);
   assert.match(faq, /告诉我们/);
   assert.match(faq, /和我们沟通构图后/);
-  assert.doesNotMatch(faq, /之墨/);
+  assert.doesNotMatch(faq, /告诉之墨|和之墨沟通/);
+  assert.match(faq, /之墨[\s\S]*人民币 2000 元\/小时/);
+  assert.match(home, /href="mailto:mysteriousart7@gmail\.com"/);
+  assert.match(home, /id="studio-wechat"[^>]*>xuangudaoyin</);
+  const qr = await visit('/assets/brand/wechat.jpg');
+  assert.equal(qr.readUInt16BE(0), 0xffd8);
   const brand = await visit('/assets/brand/front.jpg');
   assert.equal(brand.readUInt16BE(0), 0xffd8);
   assert.deepEqual(await visit('/images/front.jpg'), brand);
