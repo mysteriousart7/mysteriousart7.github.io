@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#100f0d">
   <link rel="icon" type="image/png" href="./assets/favicon.png">
   <link rel="preconnect" href="https://dpnehieoqdnxeaqdmrqp.supabase.co">
-  <link rel="stylesheet" href="./style.css?v=gallery8">
-  <script defer src="./catalog.js?v=52f7ff6de41f"></script>
-  <script defer src="./script.js?v=studio7"></script>
+  <link rel="stylesheet" href="./style.css?v=media9">
+  <script defer src="./catalog.js?v=34f89345a212"></script>
+  <script defer src="./script.js?v=media9"></script>
   <!-- studio:metadata -->
   <title>纹身实拍｜玄古道印</title>
   <meta name="description" content="浏览玄古道印的纹身实拍，查看每件作品的纹身师、图案与部位，放大原图欣赏细节。">
@@ -81,6 +81,7 @@
       width="1448" height="2172" loading="eager"
       decoding="async" alt="橙黄的银杏叶和深色叶影沿着前臂交叠。">
       
+      
       <svg class="icon" aria-hidden="true"><use href="#icon-view"/></svg></span>
     <span class="work-copy">
       <span class="work-heading"><strong>银杏知秋</strong><span class="work-artist">之墨</span></span>
@@ -92,6 +93,7 @@
       width="3477" height="4346" loading="eager"
       decoding="async" alt="一尾朱红的小鱼俯身探入青蓝的水波，长尾在涟漪上方铺开，薄如轻纱。">
       
+      
       <svg class="icon" aria-hidden="true"><use href="#icon-view"/></svg></span>
     <span class="work-copy">
       <span class="work-heading"><strong>朱鱼入澜</strong><span class="work-artist">与栖</span></span>
@@ -102,6 +104,7 @@
     <span class="thumb"><img src="https://dpnehieoqdnxeaqdmrqp.supabase.co/functions/v1/studio/gallery/work/e1e63c98-baae-45a4-a2ce-f0e24d1c84e4/thumb?v=5660d540-400e-41c8-914d-08faee9ac256"
       width="3712" height="4640" loading="eager"
       decoding="async" alt="胭脂与杏橙在肩头晕成两朵花，几片墨蓝的叶子沿着肩胛向下舒展。">
+      
       
       <svg class="icon" aria-hidden="true"><use href="#icon-view"/></svg></span>
     <span class="work-copy">
@@ -133,10 +136,12 @@
           <button type="button" class="photo-zoom" aria-label="放大作品细节" aria-pressed="false">
             <img id="photo-large" alt="" fetchpriority="high">
           </button>
+          <video class="work-video" controls playsinline preload="none" hidden></video>
           <button type="button" class="photo-retry" hidden>原图加载失败，点击重试</button>
         </div>
         <button class="ring" type="button" aria-label="下一件作品" data-work="1"><svg class="icon" aria-hidden="true"><use href="#icon-right"/></svg></button>
       </div>
+      <div class="viewer-media" role="group" aria-label="本件作品的图片和视频" hidden></div>
       <div class="viewer-caption" aria-live="polite" aria-atomic="true">
         <h2 id="photo-title"></h2>
         <p class="viewer-artist"></p>
