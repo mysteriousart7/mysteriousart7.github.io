@@ -36,14 +36,15 @@ window.addEventListener('pageshow', () => {
 });
 updateHeader();
 
-const copyName = $('.copy-name');
-if (copyName && navigator.clipboard?.writeText) {
+for (const copyName of $$('.copy-name[data-copy]')) {
+  const source = document.getElementById(copyName.dataset.copy);
+  if (!source || !navigator.clipboard?.writeText) continue;
   const label = $('[role="status"]', copyName);
   let reset;
   copyName.hidden = false;
   copyName.addEventListener('click', async () => {
     try {
-      await navigator.clipboard.writeText($('#studio-name').textContent);
+      await navigator.clipboard.writeText(source.textContent.trim());
       label.textContent = '已复制';
     } catch {
       label.textContent = '请手动复制';
@@ -51,6 +52,16 @@ if (copyName && navigator.clipboard?.writeText) {
     clearTimeout(reset);
     reset = setTimeout(() => { label.textContent = '复制'; }, 2600);
   });
+}
+
+const qr = $('.qr-dialog');
+if (qr && typeof qr.showModal === 'function') {
+  $('.wechat-code').addEventListener('click', event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0) return;
+    event.preventDefault();
+    qr.showModal();
+  });
+  qr.addEventListener('click', event => { if (event.target === qr) qr.close(); });
 }
 
 const viewer = $('#viewer');
