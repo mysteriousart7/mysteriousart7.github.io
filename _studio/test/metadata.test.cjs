@@ -52,14 +52,20 @@ test('纹身师结构化资料与公开名单一致，不把占位图当作肖�
 test('问答与作品数据取自访客实际看到的内容', () => {
   const faq = page(withMetadata('/faq.html', source('faq.html')));
   assert.equal(faq['@type'], 'FAQPage');
-  assert.equal(faq.mainEntity.length, 4);
+  assert.equal(faq.mainEntity.length, 6);
   assert.match(faq.mainEntity[0].acceptedAnswer.text, /图案和颜色、具体部位、大致尺寸和方便到店的时间告诉我们/);
   assert.match(faq.mainEntity[3].acceptedAnswer.text, /和我们沟通构图后/);
+  assert.match(faq.mainEntity[4].name, /收学徒/);
+  assert.match(faq.mainEntity[4].acceptedAnswer.text, /人民币 20,000 元.*线上.*线下/);
+  assert.match(faq.mainEntity[5].name, /纹身师.*驻店/);
+  assert.match(faq.mainEntity[5].acceptedAnswer.text, /面议/);
+  assert.doesNotMatch(faq.mainEntity[5].acceptedAnswer.text, /联系我们/);
 
   for (const file of ['photos.html', 'designs.html', 'portfolio.html']) {
     const html = source(file);
     const list = page(withMetadata('/' + file, html)).mainEntity;
-    assert.equal(list.numberOfItems, html.match(/<a class="piece"/g).length);
+    assert.ok(!Object.hasOwn(list, 'numberOfItems'));
+    assert.equal(list.itemListElement.length, html.match(/<a class="piece"/g).length);
     for (const { item } of list.itemListElement) {
       assert.ok(item.name && item.description && item.creator.name);
       assert.ok(html.includes('<span class="work-artist">' + item.creator.name + '</span>'));
@@ -95,14 +101,14 @@ test('公开存储图支持作品、缩略图与肖像，临时签名地址不�
     artists[0].avatar = example.image = unsafe;
     assert.ok(!render('/artist.html', data).includes(unsafe));
     assert.ok(!render('/', data).includes(unsafe));
-    assert.equal(page(render('/photos.html', data)).mainEntity.numberOfItems, 0);
+    assert.equal(page(render('/photos.html', data)).mainEntity.itemListElement.length, 0);
   }
 });
 
 test('动态渲染移除不可见作品与旧资料，艺名和作品文本不能跳出 JSON-LD', () => {
   const catalog = withMetadata('/photos.html', source('photos.html'));
   const empty = withMetadata('/photos.html', catalog.replace(/<main[\s\S]*?<\/main>/, '<main></main>'));
-  assert.equal(page(empty).mainEntity.numberOfItems, 0);
+  assert.equal(page(empty).mainEntity.itemListElement.length, 0);
   assert.ok(!empty.includes(page(catalog).mainEntity.itemListElement[0].item.name));
   const names = '<article class="artist-card" id="artist-uu"><h2>UU &amp; &lt;/script&gt;&lt;script&gt;</h2></article>';
   const people = withMetadata('/artist.html', '<head></head><body>' + names + '</body>');

@@ -9,8 +9,13 @@ const { rates, formatRate, largeWorkNote } = require('../../scripts/rates.cjs');
 
 function listedRates(html) {
   const items = [...html.matchAll(/<article class="artist-card" id="artist-([\w-]+)">([\s\S]*?)<\/article>/g)];
-  return Object.fromEntries(items.map(([, id, card]) =>
-    [id, card.match(/<div class="artist-rate" data-rate="[\w-]+">([^<]+)<\/div>/)?.[1] || '']));
+  return Object.fromEntries(items.map(([, id, card]) => {
+    const price = card.match(/<div class="artist-rate" data-rate="([\w-]+)">([^<]+)<\/div>/);
+    if (!price) return [id, ''];
+    assert.equal(price[1], id);
+    assert.match(card.slice(0, price.index), /<div class="prose">[\s\S]*?<\/div>\s*$/, id + ' 的时薪应紧跟在简介下方');
+    return [id, price[2]];
+  }));
 }
 
 test('纹身师的时薪匹配个人档案，静态、动态与筛选后的页面一致', () => {

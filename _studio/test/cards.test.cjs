@@ -9,6 +9,23 @@ const { renderPage } = require('../render.cjs');
 const page = name => readFileSync(join(__dirname, '../..', name + '.html'), 'utf8');
 const cards = html => [...html.matchAll(/<a class="piece" [\s\S]*?<\/a>/g)].map(match => match[0]);
 
+test('三处作品详情均内嵌原图，不显示数量或另开原图的链接', () => {
+  const {render, seed} = require('../public.cjs');
+  const data = seed();
+  for (const name of ['photos', 'designs', 'portfolio']) {
+    for (const html of [page(name), render('/' + name + '.html', data)]) {
+      const dialog = html.match(/<dialog class="viewer"[\s\S]*?<\/dialog>/)[0];
+      assert.match(dialog, /<img id="photo-large"/);
+      assert.match(dialog, /class="photo-zoom"/);
+      assert.doesNotMatch(dialog, /work-index|open-original|查看原尺寸|<a\s/);
+      for (const card of cards(html)) {
+        assert.match(card, /href="\.?\/images\/[^"]+\.(?:png|jpe?g)"/i);
+        assert.match(card, /<img src="\.?\/assets\/previews\//);
+      }
+    }
+  }
+});
+
 test('实拍、设计稿和全部作品的静态卡片都有同排署名、部位和日期', () => {
   for (const name of ['photos', 'designs', 'portfolio']) {
     const list = cards(page(name));

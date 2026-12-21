@@ -11,7 +11,7 @@ const pages = {
   '/designs.html': ['设计稿｜玄古道印', '浏览玄古道印的纹身设计稿，了解纹身师如何安排图案、色彩与留白。'],
   '/portfolio.html': ['全部作品｜玄古道印', '浏览玄古道印的纹身实拍与设计稿，了解每件作品的纹身师和纹身部位。'],
   '/artist.html': ['纹身师｜玄古道印', '认识玄古道印的纹身师团队，了解每位纹身师的创作风格、公开作品与每小时收费标准。'],
-  '/faq.html': ['常见问题｜玄古道印', '纹身预约需要准备什么？查看四位纹身师的每小时收费标准，了解如何测量尺寸、沟通大面积作品的费用和预约时间。']
+  '/faq.html': ['常见问题｜玄古道印', '了解纹身预约流程、尺寸测量和纹身师收费标准，查看线上与线下学徒课程的学费及纹身师驻店合作方式。']
 };
 
 // Read only visible content from the site's own templates, including filtered pages.
@@ -120,7 +120,7 @@ function artworks(html) {
     };
     entries.push({ '@type': 'ListItem', position: entries.length + 1, item });
   }
-  return { '@type': 'ItemList', numberOfItems: entries.length, itemListElement: entries };
+  return { '@type': 'ItemList', itemListElement: entries };
 }
 
 function withMetadata(pathname, html) {

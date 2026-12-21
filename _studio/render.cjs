@@ -67,13 +67,13 @@ function profile(artist, hasWork) {
     ${image}
     <div class="artist-text">
       <div class="artist-name"><h2>${name}</h2>${link}</div>
-      ${rate ? '<div class="artist-rate" data-rate="' + text(artist.id) + '">' + text(rate) + '</div>' : ''}
       <div class="prose">
         ${details ? '<p>' + details + '</p>' : ''}
         ${paragraphs || (!details ? '<p class="profile-placeholder">个人简介待补充</p>' : '')}
         ${contacts ? '<p>' + contacts + '</p>' : ''}
         ${artist.available ? '' : '<p>暂停预约</p>'}
       </div>
+      ${rate ? '<div class="artist-rate" data-rate="' + text(artist.id) + '">' + text(rate) + '</div>' : ''}
     </div>
   </article>`;
 }
