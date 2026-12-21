@@ -112,7 +112,8 @@ async function addArtist(input: Fields) {
   const bind = 'artistId' in input;
   const id = bind ? text(input.artistId, 64) : crypto.randomUUID();
   check(!('role' in input) && id !== 'yuqi', 403, '不能创建管理员或更改管理员身份。');
-  check(!['yuqi', 'zhimo', 'uu', 'muheng'].includes(username) || username === id, 409, '用户名已预留。');
+  check(username !== 'admin' && username !== 'yuqi' &&
+    (!['zhimo', 'uu', 'muheng'].includes(username) || username === id), 409, '用户名已预留。');
   const name = bind ? '' : text(input.name, 50);
   check(bind || name, 400, '请填写纹身师姓名。');
   const existing = bind ? await artistById(id) : null;

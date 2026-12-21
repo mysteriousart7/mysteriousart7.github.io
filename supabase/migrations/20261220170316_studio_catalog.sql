@@ -16,8 +16,8 @@ create table public.studio_accounts (
   username text unique not null check (username ~ '^[a-z0-9][a-z0-9._-]{1,31}$'
     and username not like '%..%' and right(username, 1) <> '.'),
   role text not null default 'artist' check (role in ('artist', 'admin')),
-  constraint sole_admin check ((artist_id = 'yuqi' and username = 'yuqi' and role = 'admin')
-    or (artist_id <> 'yuqi' and username <> 'yuqi' and role = 'artist')),
+  constraint sole_admin check ((artist_id = 'yuqi' and username = 'admin' and role = 'admin')
+    or (artist_id <> 'yuqi' and username not in ('admin', 'yuqi') and role = 'artist')),
   constraint reserved_usernames check (username not in ('zhimo', 'uu', 'muheng') or username = artist_id)
 );
 

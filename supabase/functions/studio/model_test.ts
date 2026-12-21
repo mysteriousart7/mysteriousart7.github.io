@@ -3,7 +3,7 @@ import {
   passwordOf, profileView, usernameOf, workView,
 } from './model.ts';
 
-const owner: Account = { artist_id: 'yuqi', role: 'admin', username: 'yuqi' };
+const owner: Account = { artist_id: 'yuqi', role: 'admin', username: 'admin' };
 const artist: Account = { artist_id: 'zhimo', role: 'artist', username: 'zhimo' };
 const row: Artist = {
   id: artist.artist_id, name: '之墨', active: true, version: 1,
@@ -30,6 +30,9 @@ function rejects(status: number, action: () => unknown) {
 
 Deno.test('只有与栖的绑定账号能管理其他人，任何人都不能自行授予权限', () => {
   assert(admin(owner));
+  assert(!admin({ ...owner, username: 'yuqi' }));
+  assert(!admin({ ...owner, artist_id: 'zhimo' }));
+  assert(!admin({ ...owner, role: 'artist' }));
   assert(!admin({ ...artist, role: 'admin' }));
   rejects(403, () => editProfile(row, { role: 'admin' }, artist));
   rejects(403, () => editProfile(row, { active: false }, artist));

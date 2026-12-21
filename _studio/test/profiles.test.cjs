@@ -65,7 +65,9 @@ test('只有管理员能为预置档案开通一次登录，原有资料随账�
   assert.equal(auth.setup, undefined);
   await assert.rejects(auth.login(member, member, credentials), { status: 401 });
   await initializeAdmin(store, 'Test-admin-1234');
-  await auth.login(admin, admin, { username: ' YuQi ', password: 'Test-admin-1234' });
+  await assert.rejects(auth.login(admin, admin, { username: 'yuqi', password: 'Test-admin-1234' }), { status: 401 });
+  await auth.login(admin, admin, { username: ' AdMiN ', password: 'Test-admin-1234' });
+  assert.equal(auth.current(admin).username, 'admin');
   assert.equal(auth.current(admin).role, 'admin');
   assert.equal(auth.current(admin).id, 'yuqi');
   await assert.rejects(initializeAdmin(store, 'another-password'), { status: 409 });
@@ -117,12 +119,13 @@ test('迁移时保留之墨原密码和权限，直到与栖的密码设置成�
   const auth = createAuth(web);
   const old = session(), owner = session();
   const zhimo = { username:'zhimo', password:oldPassword };
-  const yuqi = { username:'yuqi', password:newPassword };
+  const yuqi = { username:'admin', password:newPassword };
   await auth.login(old, old, zhimo);
   assert.equal(auth.current(old).role, 'admin');
   assert.equal(auth.current(old).email, undefined);
   await assert.rejects(auth.login(owner, owner, { ...yuqi, password:oldPassword }), { status:401 });
-  await assert.rejects(auth.addArtist(old, { artistId:'yuqi', ...yuqi }), { status:409 });
+  await assert.rejects(auth.addArtist(old, { artistId:'uu', ...yuqi }), { status:409 });
+  await assert.rejects(auth.addArtist(old, { artistId:'yuqi', username:'yuqi', password:newPassword }), { status:409 });
   await assert.rejects(initializeAdmin(cli, 'short'), { status:400 });
   assert.deepEqual(JSON.parse(readFileSync(file)), saved);
   auth.editArtist(old, 'zhimo', { bio:'两个进程之间的改动' });

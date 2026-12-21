@@ -13,7 +13,7 @@
 
 ## 与栖的首次登录
 
-待数据库和登录配置发布后，项目所有者可从 [API Keys](https://supabase.com/dashboard/project/dpnehieoqdnxeaqdmrqp/settings/api-keys) 取 Secret key，在本机 `.env.local` 的 `SUPABASE_SECRET_KEY` 填写。只在自己的终端运行 `npm run admin:init:cloud` 并按隐藏提示设置密码，完成后清空该密钥。不要把密码或密钥发到聊天中。脚本只创建与栖的 `yuqi` 账号，不会接管已有账号。之墨等其他账号由与栖在工作台开通。
+待数据库和登录配置发布后，项目所有者可从 [API Keys](https://supabase.com/dashboard/project/dpnehieoqdnxeaqdmrqp/settings/api-keys) 取 Secret key，在本机 `.env.local` 的 `SUPABASE_SECRET_KEY` 填写。只在自己的终端运行 `npm run admin:init:cloud` 并按隐藏提示设置密码，完成后清空该密钥。不要把密码或密钥发到聊天中。脚本只创建与栖的 `admin` 登录账号，保留档案编号 `yuqi`，不会接管已有账号。之墨等其他账号由与栖在工作台开通。
 
 工作台不向用户收集邮箱。Auth 内部使用用户名对应的固定邮箱别名，邮件注册与邮件找回不属于此流程。登录状态保存在当前标签页的会话中。
 

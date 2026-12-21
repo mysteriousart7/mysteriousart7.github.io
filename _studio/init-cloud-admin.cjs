@@ -6,7 +6,7 @@ const { SetupError, requireTerminal, promptPassword } = require('./lib/terminal-
 
 const project = 'https://dpnehieoqdnxeaqdmrqp.supabase.co';
 const keys = 'https://supabase.com/dashboard/project/dpnehieoqdnxeaqdmrqp/settings/api-keys';
-const email = 'yuqi@artists.ma-tattoo.com';
+const email = 'admin@artists.ma-tattoo.com';
 const uncertain = '无法确认云端账号状态。为保护已有账号，已停止操作。请先在 Supabase 检查 Authentication 用户和 studio_accounts 绑定。';
 
 function configuration(env) {
@@ -23,11 +23,11 @@ async function initializeCloudAdmin(client, ask = promptPassword) {
   if (profile.error) throw new SetupError('无法读取纹身师档案，请检查云端数据库是否已部署和 Secret key 是否正确。');
   if (profile.data?.id !== 'yuqi' || !profile.data.active) throw new SetupError('未找到启用的与栖档案，请先检查 studio_artists。');
   const existing = await client.from('studio_accounts').select('artist_id')
-    .or('role.eq.admin,artist_id.eq.yuqi,username.eq.yuqi').limit(1);
+    .or('role.eq.admin,artist_id.eq.yuqi,username.eq.admin,username.eq.yuqi').limit(1);
   if (existing.error || !Array.isArray(existing.data)) throw new SetupError('无法检查已有工作台账号，请检查数据库设置。');
   if (existing.data.length) throw new SetupError('管理员或与栖账号已存在，未更改账号或密码。');
 
-  const password = await ask('将为「与栖」创建云端管理员 yuqi。密码仅用于云端工作台。');
+  const password = await ask('将为「与栖」创建云端管理员 admin。密码仅用于云端工作台。');
   if (typeof password !== 'string' || password.length < 8 || password.length > 128 || !password.trim()) {
     throw new SetupError('密码需要 8 至 128 个字符。');
   }
@@ -42,7 +42,7 @@ async function initializeCloudAdmin(client, ask = promptPassword) {
   const user = result.data?.user;
   if (result.error || user?.id !== id || user.email !== email || !user.email_confirmed_at) throw new SetupError(uncertain);
 
-  const account = { artist_id: 'yuqi', user_id: id, username: 'yuqi', role: 'admin' };
+  const account = { artist_id: 'yuqi', user_id: id, username: 'admin', role: 'admin' };
   const inserted = await client.from('studio_accounts').insert(account);
   if (!inserted.error && inserted.status === 201) return;
 
@@ -65,7 +65,7 @@ async function main() {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
   });
   await initializeCloudAdmin(client);
-  process.stdout.write('与栖的云端管理员账号已创建。请使用用户名 yuqi 和刚才输入的密码登录。\n');
+  process.stdout.write('与栖的云端管理员账号已创建。请使用用户名 admin 和刚才输入的密码登录。\n');
 }
 
 if (require.main === module) main().catch(error => {

@@ -60,17 +60,18 @@ test('云端初始化仅接受指定项目地址和服务端密钥', () => {
   assert.equal(configuration(env).url, env.SUPABASE_URL);
 });
 
-test('只创建已确认的 yuqi 并绑定同一新用户，丢失响应后核实已提交结果', async () => {
+test('只为与栖创建已确认的 admin 并绑定同一新用户，丢失响应后核实已提交结果', async () => {
   for (const mode of ['success','lost-create','lost-insert']) {
     const f = fixture(mode);
     await f.run();
     const posts = f.calls.filter(c => c.method === 'POST');
     assert.equal(posts.length, 2);
+    assert.match(f.calls.find(c => c.query.has('or')).query.get('or'), /username\.eq\.admin/);
     const user = posts[0].body;
-    assert.equal(user.email, 'yuqi@artists.ma-tattoo.com');
+    assert.equal(user.email, 'admin@artists.ma-tattoo.com');
     assert.equal(user.email_confirm, true);
     assert.match(user.id, /^[\da-f-]{36}$/);
-    assert.deepEqual(posts[1].body, { artist_id:'yuqi', user_id:user.id, username:'yuqi', role:'admin' });
+    assert.deepEqual(posts[1].body, { artist_id:'yuqi', user_id:user.id, username:'admin', role:'admin' });
     if (mode === 'lost-insert') assert.equal(f.calls.at(-1).query.get('user_id'), 'eq.' + user.id);
     assert.deepEqual(f.deletes(), []);
   }

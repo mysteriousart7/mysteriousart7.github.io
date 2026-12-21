@@ -11,7 +11,7 @@ const { join, resolve } = require('node:path');
 const { setTimeout: delay } = require('node:timers/promises');
 
 const root = resolve(__dirname, '../..');
-const owner = { username: 'yuqi', password: 'Local-test-1234' };
+const owner = { username: 'admin', password: 'Local-test-1234' };
 const member = { name: '山岚', username: 'shanlan', password: 'Studio-test-1234' };
 
 // Every scenario gets its own loopback server and a disposable data directory.

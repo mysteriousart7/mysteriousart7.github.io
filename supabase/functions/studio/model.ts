@@ -39,7 +39,7 @@ function flag(value: unknown) {
 }
 
 export function admin(account: Account) {
-  return account.role === 'admin' && account.artist_id === 'yuqi' && account.username === 'yuqi';
+  return account.role === 'admin' && account.artist_id === 'yuqi' && account.username === 'admin';
 }
 
 export function authorize(account: Account, artistId: string) {

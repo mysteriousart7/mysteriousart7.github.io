@@ -6,6 +6,7 @@ const { check, text, flag, artistFor } = require('./store.cjs');
 
 const derive = promisify(scrypt);
 const maxAge = 12 * 60 * 60;
+const adminUsername = 'admin';
 
 function usernameOf(value) {
   const username = text(value, 32).toLowerCase();
@@ -41,9 +42,9 @@ async function initializeAdmin(store, password) {
     check(owner, 409, '未找到与栖的预置档案，请先检查已有档案。');
     check(data.passwords.yuqi?.hash === existing?.hash && !(data.passwords.yuqi && owner.role === 'admin'),
       409, '管理员账号已经变更，请重试。');
-    check(!data.artists.some(a => a.id !== 'yuqi' && a.username === 'yuqi'), 409, '用户名 yuqi 已被占用。');
+    check(!data.artists.some(a => a.id !== 'yuqi' && a.username === adminUsername), 409, '管理员用户名已被占用。');
     data.passwords.yuqi = record;
-    Object.assign(owner, { username: 'yuqi', role: 'admin', active: true });
+    Object.assign(owner, { username: adminUsername, role: 'admin', active: true });
     for (const artist of data.artists) {
       if (artist !== owner && artist.role === 'admin') artist.role = 'artist';
     }
@@ -128,7 +129,8 @@ function createAuth(store) {
     return store.update(data => {
       const admin = requireUser(req);
       check(admin.role === 'admin', 403, '仅管理员可创建账号。');
-      check(!data.artists.some(a => a.username === username || (a.id === username && a.id !== input.artistId)),
+      check(username !== adminUsername &&
+        !data.artists.some(a => a.username === username || (a.id === username && a.id !== input.artistId)),
         409, '这个用户名已在使用或已预留。');
       let artist;
       if (bind) {
@@ -176,4 +178,4 @@ function createAuth(store) {
   return { current, requireUser, login, logout, changePassword, addArtist, editArtist };
 }
 
-module.exports = { createAuth, initializeAdmin };
+module.exports = { createAuth, initializeAdmin, adminUsername };
