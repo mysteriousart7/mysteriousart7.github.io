@@ -49,6 +49,7 @@ button:disabled { opacity:.58; cursor:progress }
 .round .icon { width:17px }
 .field,fieldset { display:block; min-width:0; border:0 }
 .field > :first-child, legend { display:block; font-size:14px; color:#d5cfc4; margin:0 0 8px; line-height:1.5 }
+.required-mark { margin-inline-start:4px; color:#eda58c; font-weight:600 }
 input:not([type=checkbox],[type=radio],[type=file]), textarea, select {
   display:block; width:100%; min-width:0; height:45px; font-size:14px; line-height:1.5;
   padding:0 14px; border-radius:6px; border:1px solid #ffffff25; background:var(--input);
